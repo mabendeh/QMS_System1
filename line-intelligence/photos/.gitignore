@@ -1,0 +1,6 @@
+inbox/*
+!inbox/.gitkeep
+assets/
+thumbs/
+photo_register.csv
+photo_review.html
