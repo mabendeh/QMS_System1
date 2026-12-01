@@ -1,0 +1,47 @@
+Icon_No,Icon_ID,Asset_Type,Process_Area,Keywords,SVG_File,PNG_File
+ICN-001,bulk-tanker,Bulk Flour Tanker,A. Receiving,"truck, bulk, flour, delivery",svg/bulk-tanker.svg,png/bulk-tanker.png
+ICN-002,receiving-dock,Receiving Dock,A. Receiving,"dock, door, truck arrival",svg/receiving-dock.svg,png/receiving-dock.png
+ICN-003,silo,Flour Silo,A. Receiving,"silo, bulk storage, flour",svg/silo.svg,png/silo.png
+ICN-004,pneumatic-conveying,Pneumatic Conveying Line,A. Receiving,"blower, pipe, transfer",svg/pneumatic-conveying.svg,png/pneumatic-conveying.png
+ICN-005,sifter,Sifter / Screener,A. Receiving,"sifter, screen, foreign material",svg/sifter.svg,png/sifter.png
+ICN-006,dry-storage,Dry Ingredient Racking,A. Receiving,"warehouse, racking, dry storage",svg/dry-storage.svg,png/dry-storage.png
+ICN-007,cooler,Refrigerated Storage (Cooler),A. Receiving,"cooler, refrigerated, cold room",svg/cooler.svg,png/cooler.png
+ICN-008,freezer-storage,Freezer Storage,A. Receiving / I. Shipping,"freezer, frozen, cold storage",svg/freezer-storage.svg,png/freezer-storage.png
+ICN-009,forklift,Forklift,B. Material Handling,"forklift, transport, pallet move",svg/forklift.svg,png/forklift.png
+ICN-010,pallet,Pallet / Staged Material,B. Material Handling,"pallet, staging, kitting",svg/pallet.svg,png/pallet.png
+ICN-011,platform-scale,Platform Scale,C. Pre-Weigh,"scale, weighing, batching, calibration",svg/platform-scale.svg,png/platform-scale.png
+ICN-012,bench-scale,Bench Scale (Minor Ingredients),C. Pre-Weigh,"scale, minors, micro-ingredients",svg/bench-scale.svg,png/bench-scale.png
+ICN-013,ingredient-liner,Ingredient Bag / Liner,C. Pre-Weigh,"liner, bag, kit, lot id",svg/ingredient-liner.svg,png/ingredient-liner.png
+ICN-014,hopper-doser,Hopper / Ingredient Doser,C. Pre-Weigh / D. Mixing,"hopper, dosing, feeder",svg/hopper-doser.svg,png/hopper-doser.png
+ICN-015,liquid-tank,Liquid / Fat Dosing Tank,C. Pre-Weigh / D. Mixing,"tank, water, shortening, liquid dosing",svg/liquid-tank.svg,png/liquid-tank.png
+ICN-016,mixer,Dough Mixer,D. Mixing,"mixer, spiral mixer, bowl, batch",svg/mixer.svg,png/mixer.png
+ICN-017,horizontal-mixer,Horizontal Mixer,D. Mixing,"horizontal mixer, trough, tilt discharge",svg/horizontal-mixer.svg,png/horizontal-mixer.png
+ICN-018,dough-trough,Dough Trough / Transfer,D. Mixing / E. Forming,"trough, dough transfer, tub, rework",svg/dough-trough.svg,png/dough-trough.png
+ICN-019,sheeter,Sheeter / Dough Former,E. Forming,"sheeter, rollers, gauge, forming",svg/sheeter.svg,png/sheeter.png
+ICN-020,cutter,Cutter / Divider,E. Forming,"cutter, divider, rotary cutter, piece weight",svg/cutter.svg,png/cutter.png
+ICN-021,depositor-extruder,Extruder / Depositor,E. Forming,"extruder, depositor, nozzle, portioning",svg/depositor-extruder.svg,png/depositor-extruder.png
+ICN-022,conveyor,Belt Conveyor,All areas,"conveyor, belt, transfer",svg/conveyor.svg,png/conveyor.png
+ICN-023,incline-conveyor,Incline Conveyor / Elevator,All areas,"incline, elevator, bucket, transfer",svg/incline-conveyor.svg,png/incline-conveyor.png
+ICN-024,spiral-freezer,Spiral Freezer,F. Freezing,"spiral freezer, IQF, dwell time, core temp",svg/spiral-freezer.svg,png/spiral-freezer.png
+ICN-025,tunnel-freezer,Tunnel / Linear Freezer,F. Freezing,"tunnel freezer, linear, cryogenic, IQF",svg/tunnel-freezer.svg,png/tunnel-freezer.png
+ICN-026,metal-detector,Metal Detector,G. Inspection,"metal detector, foreign material, reject, CCP?",svg/metal-detector.svg,png/metal-detector.png
+ICN-027,xray,X-Ray Inspection,G. Inspection,"x-ray, foreign material, density",svg/xray.svg,png/xray.png
+ICN-028,checkweigher,Checkweigher,G. Inspection / H. Packaging,"checkweigher, giveaway, weight control",svg/checkweigher.svg,png/checkweigher.png
+ICN-029,reject-bin,Reject / Hold Bin,G. Inspection,"reject, hold, nonconforming, segregation",svg/reject-bin.svg,png/reject-bin.png
+ICN-030,bagger,Bagger / VFFS Packaging,H. Packaging,"bagger, VFFS, film, seal integrity",svg/bagger.svg,png/bagger.png
+ICN-031,coder-labeler,Date / Lot Coder & Labeler,H. Packaging,"coder, labeler, lot code, allergen label",svg/coder-labeler.svg,png/coder-labeler.png
+ICN-032,case-packer,Case Packer,H. Packaging,"case packer, carton, case",svg/case-packer.svg,png/case-packer.png
+ICN-033,palletizer,Palletizer,H. Packaging,"palletizer, robot, stacking",svg/palletizer.svg,png/palletizer.png
+ICN-034,stretch-wrapper,Stretch Wrapper,H. Packaging,"stretch wrap, pallet wrap",svg/stretch-wrapper.svg,png/stretch-wrapper.png
+ICN-035,reefer-truck,Reefer Trailer / Shipping,I. Shipping,"truck, trailer, reefer, loading",svg/reefer-truck.svg,png/reefer-truck.png
+ICN-036,air-compressor,Compressed Air System,J. Utilities,"compressor, air, leaks",svg/air-compressor.svg,png/air-compressor.png
+ICN-037,refrigeration,Refrigeration System,J. Utilities,"refrigeration, ammonia, condenser, compressor",svg/refrigeration.svg,png/refrigeration.png
+ICN-038,water-utility,Water / Utilities,J. Utilities,"water, valve, utilities",svg/water-utility.svg,png/water-utility.png
+ICN-039,electrical,Electrical / Energy,J. Utilities,"electricity, energy, meter, kWh",svg/electrical.svg,png/electrical.png
+ICN-040,sanitation,Sanitation,J. Support,"sanitation, washdown, cleaning, foam",svg/sanitation.svg,png/sanitation.png
+ICN-041,waste-bin,Waste Collection,J. Support,"waste, scrap, disposal, dumpster",svg/waste-bin.svg,png/waste-bin.png
+ICN-042,pest-control,Pest Control Station,J. Support,"pest, bait station, trap",svg/pest-control.svg,png/pest-control.png
+ICN-043,qa-lab,Quality Laboratory,J. Support,"lab, testing, QA, sampling",svg/qa-lab.svg,png/qa-lab.png
+ICN-044,maintenance,Maintenance / Asset (Generic),J. Support,"maintenance, PM, AM, generic equipment",svg/maintenance.svg,png/maintenance.png
+ICN-045,training,Training / Standard Work,J. Support,"training, SOP, OPL, standard work",svg/training.svg,png/training.png
+ICN-046,safety,Safety,J. Support,"safety, hazard, PPE, LOTO",svg/safety.svg,png/safety.png
