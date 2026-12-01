@@ -130,6 +130,7 @@ LISTS = {
     "Overlay": ["Standard", "Status", "Financial loss", "Food safety", "Safety risk", "Equipment reliability",
                 "GPS / actions", "Documentation gaps"],
     "MapView": ["Current", "Future"],
+    "OverlayPF": ["Standard", "Status", "Waste points", "Waste $ per year", "Photos & documentation"],
     "GateStatus": ["Not started", "In progress", "Complete - awaiting approval", "Approved"],
     "Condition": ["Good", "Fair", "Poor", "Not assessed"],
     "BaseCond": ["Not started", "Initial clean done", "Restoration in progress", "Base condition restored"],
@@ -1230,7 +1231,7 @@ def build_vsm(wb, demo):
     return n
 
 
-def build_process_map(wb, demo):
+def build_process_map(wb, demo, overlay_list="Overlay", legend_formula=None, legend=None):
     ws = wb["Process_Map"]
     banner(ws, "Interactive Process Map", "Select the map state and overlay below. Steps come from Process_Steps (Area + Seq). "
            "Arrows show flow within an area; areas flow top to bottom; row J is the support swim lane.", demo)
@@ -1238,7 +1239,7 @@ def build_process_map(wb, demo):
     for ref in ("B5", "B6"):
         ws[ref].font = Font(bold=True)
     ws["D5"], ws["D6"] = "Current", "Standard"
-    for ref, name, lst_name in (("D5", "M_State", "MapView"), ("D6", "M_Overlay", "Overlay")):
+    for ref, name, lst_name in (("D5", "M_State", "MapView"), ("D6", "M_Overlay", overlay_list)):
         ws[ref].style = "in_cell"
         ws[ref].font = Font(bold=True, color=BLUE, size=12)
         ws[ref].fill = fill(BLUE_F)
@@ -1247,13 +1248,13 @@ def build_process_map(wb, demo):
         ws.add_data_validation(dv)
         wb.defined_names[name] = DefinedName(name, attr_text=f"Process_Map!${ref[0]}${ref[1:]}")
     ws["H5"] = "Legend:"
-    legend = [("Green = OK / active", GREEN_F), ("Amber = attention", AMBER_F), ("Red = high", RED_F),
+    legend = legend or [("Green = OK / active", GREEN_F), ("Amber = attention", AMBER_F), ("Red = high", RED_F),
               ("Blue = confirmed CCP / activity", BLUE_F), ("Gray = inactive / pending", GRAY_F)]
     for k, (t, c) in enumerate(legend):
         cell = ws.cell(row=5, column=9 + 2 * k, value=t)
         cell.fill = fill(c)
         cell.font = Font(size=8)
-    calc(ws, "H6", '=IF(M_Overlay="Financial loss","Annualized loss per step; red at or above "&TEXT(S_LossHigh,"$#,##0"),IF(M_Overlay="Food safety","Hazards and FS-approved CCPs only (unverified CCPs are never shown as confirmed)",IF(M_Overlay="Documentation gaps","Docs % = description, owner, SIPOC, SOP, verifier, verified status",IF(M_Overlay="Status","Status from the line walk","Step type and asset; ⚑ marks the bottleneck"))))')
+    calc(ws, "H6", legend_formula or '=IF(M_Overlay="Financial loss","Annualized loss per step; red at or above "&TEXT(S_LossHigh,"$#,##0"),IF(M_Overlay="Food safety","Hazards and FS-approved CCPs only (unverified CCPs are never shown as confirmed)",IF(M_Overlay="Documentation gaps","Docs % = description, owner, SIPOC, SOP, verifier, verified status",IF(M_Overlay="Status","Status from the line walk","Step type and asset; ⚑ marks the bottleneck"))))')
     PSr = R["Process_Steps"]
     NSTEP, FIRST_ROW, STEP_COL0, OFF_IDX, OFF_LVL = 14, 9, 4, 32, 62
     ws.column_dimensions["A"].width = 2
