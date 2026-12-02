@@ -788,10 +788,10 @@ DIAGRAM = os.path.join(HERE, "..", "diagram", "nugget_line_diagram_excel.png")
 def build_diagram(wb):
     ws = wb["LINE_DIAGRAM"]
     title(ws, "Nugget Line — Equipment Flow Diagram",
-          "Numbered stations match the Step IDs on STEPS. Green ✓ = quality check point, amber ⚠ = waste watch point. "
+          "Equipment of the Nugget Line in process order: follow the red arrows row by row. "
           "Illustrative, not to scale — confirm equipment on the line walk.")
     img = XLImage(DIAGRAM)
-    img.width, img.height = 1500, round(1500 * 2010 / 2400)
+    img.width, img.height = 1500, round(1500 * img.height / img.width)
     ws.add_image(img, "B4")
     print_landscape(ws, "A1:Z70", "Equipment Flow Diagram")
     ws.page_setup.fitToHeight = 1
