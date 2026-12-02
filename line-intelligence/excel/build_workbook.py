@@ -130,7 +130,8 @@ LISTS = {
     "Overlay": ["Standard", "Status", "Financial loss", "Food safety", "Safety risk", "Equipment reliability",
                 "GPS / actions", "Documentation gaps"],
     "MapView": ["Current", "Future"],
-    "OverlayPF": ["Standard", "Status", "Waste points", "Waste $ per year", "Photos & documentation"],
+    "OverlayPF": ["Standard", "Waste points", "Potential loss ($/yr)", "Status", "Photos & documentation"],
+    "WasteVerify": ["Potential - verify on walk", "Confirmed", "Not found"],
     "GateStatus": ["Not started", "In progress", "Complete - awaiting approval", "Approved"],
     "Condition": ["Good", "Fair", "Poor", "Not assessed"],
     "BaseCond": ["Not started", "Initial clean done", "Restoration in progress", "Base condition restored"],
@@ -140,7 +141,7 @@ LISTS = {
     "RateStatus": ["Proposed", "Approved by Finance", "Superseded"],
     "SettingStatus": ["Verified", "Assumed - confirm", "Pending", "Calculated"],
     "DataSource": ["Redzone", "SAP / SAC report", "Production record", "Maintenance record", "Quality record",
-                   "Paper work order", "Direct observation", "Engineering estimate"],
+                   "Paper work order", "Direct observation", "Engineering estimate", "Line-walk checklist"],
     "Criticality": ["A - Critical", "B - Important", "C - Run to fail"],
     "RevStatus": ["Draft", "Approved", "Superseded"],
     "Training": ["Not trained", "In training", "Qualified", "Trainer"],
@@ -219,11 +220,18 @@ def write_reg(reg, rows, demo, dv_cache):
                 c.style = "in_cell"
             if fmt:
                 c.number_format = fmt
-        if "dv" in ex:
-            f1 = ex["dv"]() if callable(ex["dv"]) else ex["dv"]
-            dv = DataValidation(type="list", formula1=f1, allow_blank=True, showErrorMessage=False)
+        if "dv" in ex or "tip" in ex:
+            if "dv" in ex:
+                f1 = ex["dv"]() if callable(ex["dv"]) else ex["dv"]
+                dv = DataValidation(type="list", formula1=f1, allow_blank=True, showErrorMessage=False)
+            else:
+                dv = DataValidation(allow_blank=True)
+            if "tip" in ex:
+                dv.promptTitle, dv.prompt, dv.showInputMessage = h[:32], ex["tip"][:250], True
             dv.add(f"{col}{reg.first}:{col}{reg.last}")
             ws.add_data_validation(dv)
+        if ex.get("hide"):
+            ws.column_dimensions[col].hidden = True
     ws.row_dimensions[5].height = 42
     # data rows
     for k, row in enumerate(rows):
@@ -1303,7 +1311,7 @@ def build_process_map(wb, demo, overlay_list="Overlay", legend_formula=None, leg
                 ar.font = Font(bold=True, size=14, color=BLUE)
     map_rng = f"{L(STEP_COL0)}{FIRST_ROW}:{L(STEP_COL0 + 2 * NSTEP - 2)}{FIRST_ROW + len(AREAS) - 1}"
     lvl = f"{L(STEP_COL0 + OFF_LVL)}{FIRST_ROW}"
-    for val, color in ((1, GREEN_F), (2, AMBER_F), (3, RED_F), (4, GRAY_F), (5, BLUE_F), (6, "F7F8FA")):
+    for val, color in ((1, GREEN_F), (2, AMBER_F), (3, RED_F), (4, GRAY_F), (5, BLUE_F), (6, "F7F8FA"), (7, "FFF6CC")):
         ws.conditional_formatting.add(map_rng, FormulaRule(formula=[f'AND(ISNUMBER({lvl}),{lvl}={val})'], fill=fill(color)))
     for col in range(STEP_COL0 + OFF_IDX, STEP_COL0 + OFF_LVL + 2 * NSTEP):
         ws.column_dimensions[L(col)].hidden = True

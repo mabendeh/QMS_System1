@@ -1,4 +1,4 @@
-# Workbook acceptance test results — 2026-12-01
+# Workbook acceptance test results — 2026-12-02
 
 **41 of 41 checks passed.** Recalculated with LibreOffice 24.2.7.2 (headless).
 
