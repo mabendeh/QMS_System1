@@ -27,9 +27,9 @@ def main():
     tw.ALLOWED_NA.clear()
     blank = tw.recalc(FILE, "ng_blank")
     check("Blank file: no formula errors", not tw.errors(blank), "; ".join(tw.errors(blank)[:5]))
-    check("Six visible tabs (START, PROCESS_MAP, STEPS, WASTE_POINTS, FINANCE_VALIDATION, SUMMARY)",
+    check("Seven visible tabs (START, LINE_DIAGRAM, PROCESS_MAP, STEPS, WASTE_POINTS, FINANCE_VALIDATION, SUMMARY)",
           [ws.title for ws in blank if ws.sheet_state == "visible"] ==
-          ["START", "PROCESS_MAP", "STEPS", "WASTE_POINTS", "FINANCE_VALIDATION", "SUMMARY"])
+          ["START", "LINE_DIAGRAM", "PROCESS_MAP", "STEPS", "WASTE_POINTS", "FINANCE_VALIDATION", "SUMMARY"])
     st = blank["STEPS"]
     ids = [st[f"A{r}"].value for r in range(7, 87) if st[f"A{r}"].value]
     areas = {st[f"B{r}"].value for r in range(7, 87) if st[f"A{r}"].value}

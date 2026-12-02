@@ -5,7 +5,7 @@
 | Result | Check | Detail |
 |---|---|---|
 | PASS | Blank file: no formula errors |  |
-| PASS | Six visible tabs (START, PROCESS_MAP, STEPS, WASTE_POINTS, FINANCE_VALIDATION, SUMMARY) |  |
+| PASS | Seven visible tabs (START, LINE_DIAGRAM, PROCESS_MAP, STEPS, WASTE_POINTS, FINANCE_VALIDATION, SUMMARY) |  |
 | PASS | Nugget Line only: 32 steps in 6 areas, all 'To confirm' |  |
 | PASS | No receiving, shipping, baking, frying or cooking steps |  |
 | PASS | Blank file shows 'Not estimated yet' / 'None yet', never $0 |  |

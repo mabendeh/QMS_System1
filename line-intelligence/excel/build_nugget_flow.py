@@ -736,7 +736,7 @@ def build_start(wb):
     ws.column_dimensions["B"].width = 6
     ws.column_dimensions["C"].width = 110
     steps = [
-        ("1", "Walk the line with PROCESS_MAP.", "Follow the areas left to right: Pre-Weigh → Mixing → Forming → Freezing → Inspection → Packaging."),
+        ("1", "Walk the line with LINE_DIAGRAM and PROCESS_MAP.", "LINE_DIAGRAM shows the equipment; PROCESS_MAP shows every step with its waste points and $. Pre-Weigh → Mixing → Forming → Freezing → Inspection → Packaging."),
         ("2", "Confirm the steps on STEPS.", "Set Status to Confirmed or Not used; add any missing step. 'What waste to look for' lists what to check at each step."),
         ("3", "Log each waste on WASTE_POINTS (blue block).", "Step ID, waste type, what you saw, photo link. One row per waste."),
         ("4", "Put a $ value on it (orange block).", "How much each time × how often × cost per unit = $/yr. Pick a controller cost item when one fits."),
@@ -781,11 +781,27 @@ def build_start(wb):
     ws.page_setup.fitToHeight = 1
 
 
+RED_TAB = "B3261E"
+DIAGRAM = os.path.join(HERE, "..", "diagram", "nugget_line_diagram_excel.png")
+
+
+def build_diagram(wb):
+    ws = wb["LINE_DIAGRAM"]
+    title(ws, "Nugget Line — Equipment Flow Diagram",
+          "Numbered stations match the Step IDs on STEPS. Green ✓ = quality check point, amber ⚠ = waste watch point. "
+          "Illustrative, not to scale — confirm equipment on the line walk.")
+    img = XLImage(DIAGRAM)
+    img.width, img.height = 1500, round(1500 * 2010 / 2400)
+    ws.add_image(img, "B4")
+    print_landscape(ws, "A1:Z70", "Equipment Flow Diagram")
+    ws.page_setup.fitToHeight = 1
+
+
 def build():
     wb = Workbook()
     wb.remove(wb.active)
     styles(wb)
-    for nm, color in (("START", BLUE), ("PROCESS_MAP", NAVY), ("STEPS", NAVY), ("WASTE_POINTS", "B26A00"),
+    for nm, color in (("START", BLUE), ("LINE_DIAGRAM", RED_TAB), ("PROCESS_MAP", NAVY), ("STEPS", NAVY), ("WASTE_POINTS", "B26A00"),
                       ("FINANCE_VALIDATION", "2E7D32"), ("SUMMARY", "5B3F8C"), ("Lists", "999999")):
         wb.create_sheet(nm).sheet_properties.tabColor = color
     build_lists(wb)
@@ -795,6 +811,7 @@ def build():
     build_map(wb)
     build_summary(wb)
     build_start(wb)
+    build_diagram(wb)
     wb.active = 0
     wb.calculation.fullCalcOnLoad = True
     wb.save(OUT)
