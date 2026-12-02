@@ -12,7 +12,7 @@ import tempfile
 from openpyxl import load_workbook
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, "..")
+ROOT = os.path.join(HERE, "..", "archive")
 LIVE = os.path.join(ROOT, "CHG_Duncanville_Nugget_Line_Intelligence_LIVE.xlsx")
 DEMO = os.path.join(ROOT, "CHG_Duncanville_Nugget_Line_Intelligence_DEMO.xlsx")
 TMP = tempfile.mkdtemp(prefix="lit_")

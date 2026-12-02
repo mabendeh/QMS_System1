@@ -11,7 +11,7 @@ import potential_waste
 import test_workbook as tw  # reuses recalc / modified / errors / check helpers
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.join(HERE, "..")
+ROOT = os.path.join(HERE, "..", "archive")
 LIVE = os.path.join(ROOT, "CHG_Duncanville_Nugget_Line_Process_Flow_LIVE.xlsx")
 DEMO = os.path.join(ROOT, "CHG_Duncanville_Nugget_Line_Process_Flow_DEMO.xlsx")
 check = tw.check

@@ -26,7 +26,7 @@ import process_preload
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ICONS = os.path.join(HERE, "..", "icons")
-OUT = os.path.join(HERE, "..")
+OUT = os.path.join(HERE, "..", "archive")
 
 # ============================================================== 1. CONFIGURATION / STYLES
 NAVY, CHAR, BLUE = "1F2A44", "343A46", "2F6FB3"

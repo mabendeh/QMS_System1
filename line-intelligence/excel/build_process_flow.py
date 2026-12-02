@@ -26,7 +26,7 @@ import process_preload
 from build_workbook import (C, FMT_DATE, FMT_PCT, FMT_USD, ID, I, R, Reg, calc, cols, fill, hdr_row, inscope, lst,
                             print_setup, section, write_reg, G)
 
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "archive")
 SHEETS = [("README", "1F2A44"), ("Process_Map", "2F6FB3"), ("Process_Steps", "2F6FB3"), ("Waste_Points", "2E7D32"),
           ("Waste_Summary", "2E7D32"), ("Equipment", "2F6FB3"), ("Icon_Library", "2F6FB3"), ("Photo_Log", "6A4C93"),
           ("Cost_Rates", "5A6478"), ("Settings", "5A6478"), ("Lists", "5A6478")]
