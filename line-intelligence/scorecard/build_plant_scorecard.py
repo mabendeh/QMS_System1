@@ -48,7 +48,7 @@ def build_tracker(ws):
     # clear rows and old rules
     ws.unmerge_cells("A2:I2")
     for r in range(FIRST, LAST + 1):
-        for c in range(1, 12):
+        for c in range(1, 11):
             cell = ws.cell(row=r, column=c)
             cell.value = None
     ws.conditional_formatting._cf_rules.clear()
@@ -58,7 +58,8 @@ def build_tracker(ws):
     ws["A2"] = ("How to use: edit only the shaded columns – Status (dropdown), Owner, Target date (e.g. 01/15/2027), "
                 "Notes / Evidence and Lead approved (Yes / No, set by the pillar lead / owner when the item is verified). "
                 "Score and Overdue calculate automatically. Each pillar has empty rows at the end of its block for new tasks – "
-                "type the action item in column C and it is counted; empty rows are never counted.")
+                "type the action item in column C and it is counted; empty rows are never counted. Below the pillar blocks, "
+                "pick a Pillar code first (a task without one is highlighted and not counted). Lead approved counts only Complete items.")
     ws.merge_cells("A2:J2")
     ws.row_dimensions[2].height = 44
     headers = ["Pillar", "Item #", "Action item required", "Status", "Owner", "Target date", "Notes / Evidence",
@@ -126,12 +127,17 @@ def build_tracker(ws):
     ws.conditional_formatting.add(rng("D"), CellIsRule(operator="equal", formula=['"Not started"'], fill=fill("FFF8E3DF"), font=Font(color="FFC2412D", bold=True)))
     ws.conditional_formatting.add(rng("F"), FormulaRule(formula=[f'$J{FIRST}="Overdue"'], font=Font(color="FFC2412D", bold=True)))
     ws.conditional_formatting.add(rng("J"), CellIsRule(operator="equal", formula=['"Overdue"'], font=Font(color="FFC2412D", bold=True)))
+    # approval flags first (higher priority): "Yes" on an item that is not Complete, and a Complete item awaiting approval
+    ws.conditional_formatting.add(rng("H"), FormulaRule(formula=[f'AND($H{FIRST}="Yes",$D{FIRST}<>"Complete")'], fill=fill("FFF8E3DF"), font=Font(color="FFC2412D", bold=True, italic=True)))
     ws.conditional_formatting.add(rng("H"), CellIsRule(operator="equal", formula=['"Yes"'], fill=fill("FFE3F2E8"), font=Font(color="FF2F8A4F", bold=True)))
     ws.conditional_formatting.add(rng("H"), FormulaRule(formula=[f'AND($D{FIRST}="Complete",$H{FIRST}<>"Yes")'], fill=fill("FFFBF0D9"), font=Font(color="FFC98A12", bold=True)))
     ws.conditional_formatting.add(rng("H"), CellIsRule(operator="equal", formula=['"No"'], fill=fill("FFF8E3DF"), font=Font(color="FFC2412D", bold=True)))
+    # a task typed without a status, or without a pillar code (it would not be counted) is highlighted
+    ws.conditional_formatting.add(rng("D"), FormulaRule(formula=[f'AND($C{FIRST}<>"",$D{FIRST}="")'], fill=fill("FFF8E3DF")))
+    ws.conditional_formatting.add(rng("A"), FormulaRule(formula=[f'AND($C{FIRST}<>"",$A{FIRST}="")'], fill=fill("FFF8E3DF")))
     for col, w in (("H", 14), ("I", 9), ("J", 10)):
         ws.column_dimensions[col].width = w
-    ws.freeze_panes = "A5"
+    ws.freeze_panes = "D5"          # same as the source: Pillar, Item # and Action item stay visible
     ws.auto_filter.ref = f"A4:J{LAST}"
     return len(rows), sum(len(v) for v in items.values()) + len(extra)
 
@@ -140,7 +146,7 @@ def build_dashboard(ws):
     ws.title = NEW_DASH
     ws["B1"] = "Plant Scorecard – GPS Bronze Level Readiness"
     ws["B3"] = ("Score = (Complete + 0.5 × In progress) ÷ items. Status: At risk <34% · Progressing 34–66% · On track ≥67% · "
-                "Bronze achieved = all items complete. Lead approved = items signed off by the pillar lead / owner.")
+                "Bronze achieved = all items complete. Lead approved = completed items signed off by the pillar lead / owner.")
     T = "Tracker!${c}$5:${c}$200"
     a, c_, d, h, j = (T.format(c=x) for x in "ACDHJ")
     for r in range(6, 15):
@@ -148,7 +154,7 @@ def build_dashboard(ws):
         ws[f"F{r}"] = f'=COUNTIFS({a},B{r},{c_},"<>",{d},"Complete")'
         ws[f"G{r}"] = f'=COUNTIFS({a},B{r},{c_},"<>",{d},"In progress")'
         ws[f"I{r}"] = f'=COUNTIFS({a},B{r},{c_},"<>",{j},"Overdue")'
-        ws[f"L{r}"] = f'=COUNTIFS({a},B{r},{c_},"<>",{h},"Yes")'
+        ws[f"L{r}"] = f'=COUNTIFS({a},B{r},{c_},"<>",{d},"Complete",{h},"Yes")'
         src = ws[f"I{r}"]
         ws[f"L{r}"]._style = src._style
     ws["L15"] = "=SUM(L6:L14)"
@@ -184,6 +190,9 @@ def main(src, dst):
         for cell in row:
             if isinstance(cell.value, str) and "Dashboard!" in cell.value:
                 cell.value = cell.value.replace("Dashboard!", f"'{NEW_DASH}'!")
+    g.sheet_view.topLeftCell = "A1"
+    wb.properties.title = "Plant Scorecard"
+    wb.properties.subject = "GPS Bronze Level readiness"
     wb.calculation.fullCalcOnLoad = True
     wb.save(dst)
     transplant_charts(src, dst)
