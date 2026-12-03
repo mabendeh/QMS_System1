@@ -51,6 +51,10 @@ def edited(changes, tag):
     return recalc(p, tag), p
 
 
+def hdr_rows(ws):
+    return [r for r in range(1, 200) if ws[f"B{r}"].value == "Plant #"]
+
+
 def trow(ws, plant, item):
     return next(r for r in range(5, 1201) if ws[f"A{r}"].value == plant and ws[f"C{r}"].value == item)
 
@@ -67,8 +71,10 @@ check("7 plants with numbers, locations and plant managers from the list",
        (2800, "Carlstadt, NJ"), (2900, "Dallas, TX"), (3100, "SLC, UT")])
 R = base["Regional Scorecard"]
 check("Region: 7 plants, 224 items (32 per plant)", R["E11"].value == 7 and R["F11"].value == 224)
-check("Each plant row shows 32 items", all(R[f"I{r}"].value == 32 for r in range(31, 38)))
-check("Unassigned plants visible as 'Unassigned' until a division is picked", R["E10"].value == 7 and R["G31"].value == "Unassigned")
+PF = hdr_rows(R)[0] + 1
+HF = hdr_rows(R)[1] + 1
+check("Each plant row shows 32 items", all(R[f"I{r}"].value == 32 for r in range(PF, PF + 7)))
+check("Unassigned plants visible as 'Unassigned' until a division is picked", R["E10"].value == 7 and R[f"G{PF}"].value == "Unassigned")
 check("Spare rows not counted (5 per pillar per plant exist)",
       sum(1 for r in range(5, 1201) if src["Tracker"][f"A{r}"].value == 1200 and not src["Tracker"][f"D{r}"].value) == 45)
 check("Plant Dashboard opens on 1200 Duncanville with 32 items", base["Plant Dashboard"]["E15"].value == 32
@@ -97,7 +103,7 @@ ch[("Plant Dashboard", "D2")] = 1100
 w, wpath = edited(ch, "scen")
 R, P = w["Regional Scorecard"], w["Plant Dashboard"]
 check("Scenario: no formula errors", not errors(w), ", ".join(errors(w)[:5]))
-row = {R[f"B{r}"].value: [R.cell(row=r, column=c).value for c in range(9, 17)] for r in range(31, 46) if R[f"B{r}"].value}
+row = {R[f"B{r}"].value: [R.cell(row=r, column=c).value for c in range(9, 17)] for r in range(PF, PF + 15) if R[f"B{r}"].value}
 check("1200: 32 items, 3 complete, 1 in progress, 1 overdue, 2 lead approved, score (3+0.5)/32",
       row[1200][:6] == [32, 3, 1, 28, 1, 2] and abs(row[1200][6] - 3.5 / 32) < 1e-9, str(row[1200]))
 check("1100: spare-row task counted (33 items), 1 complete", row[1100][:2] == [33, 1], str(row[1100]))
@@ -109,13 +115,20 @@ check("Division 'Dry Mix / Frozen' = 2 plants, 65 items", div["Dry Mix / Frozen"
 check("Division 'Europe' = 1 plant", div["Europe"][0] == 1)
 check("Unassigned now 0 plants", div["Unassigned"][0] == 0)
 check("Region total = sum of divisions (8 plants, 226 items)", div["REGION TOTAL"][:2] == [8, 226], str(div["REGION TOTAL"]))
-heat = {R[f"B{r}"].value: [R.cell(row=r, column=c).value for c in range(5, 16)] for r in range(50, 65) if R[f"B{r}"].value}
+heat = {R[f"B{r}"].value: [R.cell(row=r, column=c).value for c in range(5, 16)] for r in range(HF, HF + 15) if R[f"B{r}"].value}
 check("Heat map: 1200 AM = 100% and pillars at Bronze '1 of 9'", heat[1200][0] == 1 and heat[1200][10] == "1 of 9", str(heat[1200]))
 check("Heat map: 1200 PM = (0.5)/3", abs(heat[1200][1] - 0.5 / 3) < 1e-9)
 check("Plant Dashboard switches to 1100 San Antonio (33 items, AM has 4)", P["E15"].value == 33 and P["E6"].value == 4
       and "San Antonio" in P["E2"].value, str(P["E15"].value))
 check("Gauges follow the selected plant and the region", abs(w["Gauge Data"]["B8"].value - P["J15"].value) < 1e-9
       and abs(w["Gauge Data"]["B3"].value - R["L11"].value) < 1e-9)
+G = w["Gauge Data"]
+check("Plant gauges: one gauge per plant, value = plant score (1200 and new plant 4100)",
+      abs(G["B21"].value - 3.5 / 32) < 1e-9 and abs(G["B27"].value - 0.5) < 1e-9 and G["B28"].value in (None, ""), str([G[f"B{x}"].value for x in range(20, 29)]))
+check("Plant gauge labels show plant and status", str(R["F17"].value).startswith("1200 · Duncanville") and R["F18"].value == "At risk",
+      f"{R['F17'].value} / {R['F18'].value}")
+cs = len(load_workbook(FILE)["Regional Scorecard"]._charts)
+check("Regional page has the region gauge + 15 plant gauge slots (16 charts)", cs == 16, str(cs))
 w2, _ = edited({("Plants", "E5"): "No"}, "inactive")
 check("Active = No removes a plant from every total (6 plants, 192 items)",
       w2["Regional Scorecard"]["E11"].value == 6 and w2["Regional Scorecard"]["F11"].value == 192)

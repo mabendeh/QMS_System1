@@ -36,7 +36,8 @@ PILLARS = [("AM", "Autonomous Maintenance"), ("PM", "Planned Maintenance"), ("FS
            ("VO", "Value Optimization"), ("IM", ""), ("SC", "Supply Chain")]
 CODES = [p for p, _ in PILLARS]
 SPARE, PLANT_ROWS = 5, 15                     # spare tracker rows per pillar per plant; plant slots on Plants
-T0, TLAST = 5, 1200                           # tracker data rows
+T0, TLAST = 5, 1200
+PG0, PG_STEP = 17, 13                         # plant gauge grid on the Regional Scorecard                           # tracker data rows
 P0 = 5                                        # Plants first data row
 PLAST = P0 + PLANT_ROWS - 1
 
@@ -262,7 +263,7 @@ def build_regional(wb, gd):
     ws = wb["Regional Scorecard"]
     ws.sheet_view.showGridLines = False
     ws.column_dimensions["A"].width = 2
-    for col in "BCDEFGHIJKLMNOPQRS":
+    for col in "BCDEFGHIJKLMNOPQRSTUV":
         ws.column_dimensions[col].width = 10.5
     ws.column_dimensions["M"].width = 17
     ws.column_dimensions["P"].width = 22
@@ -277,7 +278,7 @@ def build_regional(wb, gd):
                 "Bronze achieved = all items complete. Lead approved = completed items signed off by the pillar lead / owner.")
     ws["B3"].font = F(9, False, MUTED)
     # ---------------- plant table (rows 30..) first: division table sums it
-    p_hdr = 30
+    p_hdr = PG0 + 3 * PG_STEP + 3
     ws[f"B{p_hdr - 2}"] = "By plant"
     ws[f"B{p_hdr - 2}"].font = F(14, True, INK)
     header(ws, p_hdr, 2, [("Plant #", 1), ("Location", 2), ("Plant manager", 2), ("Division", 2), ("Items", 1), ("Complete", 1),
@@ -361,21 +362,37 @@ def build_regional(wb, gd):
     ws["P12"].alignment = Alignment(horizontal="center")
     ws["O13"] = f'=G{rt}&" of "&F{rt}&" items complete · "&H{rt}&" in progress · "&E{rt}&" plants"'
     ws["O13"].font = F(10, False, INK)
-    # division gauges
-    ws["B14"] = "Division gauges"
-    ws["B14"].font = F(14, True, INK)
-    for k, dname in enumerate(DIVISIONS):
-        col = 2 + k * 4
-        from openpyxl.utils import get_column_letter as L
-        r = 6 + k
-        ws[f"{L(col)}16"] = dname
-        ws[f"{L(col)}16"].font = F(10, True, INK)
-        ws[f"{L(col)}17"] = f"=M{r}"
-        ws[f"{L(col)}17"].font = F(9, True, MUTED)
-        status_cf(ws, f"{L(col)}17")
-        gd[f"A{4 + k}"], gd[f"B{4 + k}"], gd[f"C{4 + k}"], gd[f"D{4 + k}"] = dname, f"='Regional Scorecard'!L{r}", f"=1-B{4 + k}", 1
-        gauge(ws, gd, 4 + k, f"{L(col)}18")
-        gauge_labels(ws, col, 24, f"L{r}", f"F{r}", f"G{r}", f"H{r}")
+    # plant gauges: one per plant slot (empty slots stay blank), 5 per row
+    from openpyxl.utils import get_column_letter as L
+    ws["B15"] = "Plant gauges"
+    ws["B15"].font = F(14, True, INK)
+    for k in range(PLANT_ROWS):
+        r = pf + k                                   # row in the 'By plant' table
+        col = 2 + (k % 5) * 4
+        top = PG0 + (k // 5) * PG_STEP
+        a, b = L(col), L(col + 2)
+        ws[f"{a}{top}"] = f'=IF($B${r}="","",$B${r}&" · "&$C${r})'
+        ws[f"{a}{top}"].font = F(11, True, INK)
+        ws[f"{a}{top + 1}"] = f'=IF($B${r}="","",$P${r})'
+        ws[f"{a}{top + 1}"].font = F(9, True, MUTED)
+        status_cf(ws, f"{a}{top + 1}")
+        g = 20 + k
+        gd[f"A{g}"] = f"='Regional Scorecard'!B{r}"
+        gd[f"B{g}"] = f"=IF('Regional Scorecard'!B{r}=\"\",\"\",'Regional Scorecard'!O{r})"
+        gd[f"C{g}"] = f'=IF(B{g}="","",1-B{g})'
+        gd[f"D{g}"] = f'=IF(B{g}="","",1)'
+        gauge(ws, gd, g, f"{a}{top + 2}")
+        for n, (val, font, fmt) in enumerate(((f'=IF($B${r}="","",$O${r})', F(18, True, BROWN), "0%"),
+                                               (f'=IF($B${r}="","",$J${r}&" of "&$I${r}&" complete")', F(9, False, INK), None),
+                                               (f'=IF($B${r}="","",$E${r})', F(9, False, MUTED, True), None))):
+            rr = top + 9 + n
+            ws.merge_cells(f"{a}{rr}:{b}{rr}")
+            c = ws[f"{a}{rr}"]
+            c.value, c.font = val, font
+            c.alignment = Alignment(horizontal="center")
+            if fmt:
+                c.number_format = fmt
+        ws.row_dimensions[top + 9].height = 26.1
     # ---------------- heat map: pillar score by plant
     h0 = tr + 3
     ws[f"B{h0 - 1}"] = "Pillar score by plant"
@@ -404,7 +421,7 @@ def build_regional(wb, gd):
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
-    ws.print_area = f"A1:S{h0 + PLANT_ROWS + 1}"
+    ws.print_area = f"A1:V{h0 + PLANT_ROWS + 1}"
     return rt
 
 
