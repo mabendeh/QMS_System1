@@ -3,11 +3,10 @@
     python3 -I build_regional_scorecard.py <GPS_Bronze_Level_Tracker.xlsx> <Regional_Scorecard.xlsx>
 
 Sheets
-  Regional Scorecard  division summary (Dry Mix / Frozen, Tortilla, North America Bakery & PDC, Europe) + region gauge,
-                      division gauges, table by plant, pillar-score heat map by plant
+  Regional Scorecard  overall region score + gauge, one overall gauge per plant, table by plant (for the regional manager)
   Plant Dashboard     the Plant Scorecard dashboard for the plant picked in the selector (9 pillar gauges)
-  Tracker             one tracker for every plant: the 32 Bronze items per plant + 5 spare rows per pillar per plant
-  Plants              setup: plant #, location, plant manager, division, active
+  Tracker             one tracker: a ready block (32 Bronze items + 5 spare rows per pillar) for each of the 15 plant slots
+  Plants              setup: region name + up to 15 plants (plant #, location, plant manager, active)
   Gauge Data          hidden helper for the gauges
 Scoring = Plant Scorecard: (Complete + 0.5 × In progress) ÷ items; Lead approved counts Complete items signed off.
 """
@@ -30,14 +29,16 @@ PLANTS = [(1100, "San Antonio, TX", "Honorio Zabala"), (1200, "Duncanville, TX",
           (1400, "Prosperity, SC", "Ian Cartmill"), (1600, "Denton, TX", "Kathryn Joseph"),
           (2800, "Carlstadt, NJ", "Max Yantes"), (2900, "Dallas, TX", "John Walker"),
           (3100, "SLC, UT", "Colt Goodfellow")]
-DIVISIONS = ["Dry Mix / Frozen", "Tortilla", "North America Bakery & PDC", "Europe"]
 PILLARS = [("AM", "Autonomous Maintenance"), ("PM", "Planned Maintenance"), ("FSQ", "Food Safety & Quality"),
            ("EHS", "Environment, Health & Safety"), ("LEAD", "Leadership"), ("E&T", "Education & Training"),
            ("VO", "Value Optimization"), ("IM", ""), ("SC", "Supply Chain")]
 CODES = [p for p, _ in PILLARS]
-SPARE, PLANT_ROWS = 5, 15                     # spare tracker rows per pillar per plant; plant slots on Plants
-T0, TLAST = 5, 1200
-PG0, PG_STEP = 17, 13                         # plant gauge grid on the Regional Scorecard                           # tracker data rows
+SPARE, PLANT_ROWS = 5, 40                     # spare tracker rows per pillar per plant; plant slots on Plants (all regions)
+SLOTS = 15                                    # plants shown per region on the Regional Scorecard
+REGION_ROWS = 10                              # region names on the Plants tab
+DEFAULT_REGION = "Region 1"
+T0, TLAST = 5, 3200                           # tracker data rows
+PG0, PG_STEP = 11, 13                         # plant gauge grid on the Regional Scorecard
 P0 = 5                                        # Plants first data row
 PLAST = P0 + PLANT_ROWS - 1
 
@@ -109,7 +110,7 @@ def gauge(ws, gd, row, anchor, big=False):
     ch.varyColors = True
     ch.graphical_properties = GraphicalProperties(noFill=True)
     ch.graphical_properties.line = LineProperties(noFill=True)
-    ch.width, ch.height = (9.6, 5.6) if big else (6.6, 4.6)
+    ch.width, ch.height = (8.4, 4.6) if big else (6.6, 4.6)
     ws.add_chart(ch, anchor)
 
 
@@ -143,35 +144,65 @@ def read_items(src):
 def build_plants(wb):
     ws = wb["Plants"]
     ws.sheet_view.showGridLines = False
-    ws["A1"] = "Plants — regional setup"
+    ws["A1"] = "Plants & regions — setup"
     ws["A1"].font = F(16, True, INK)
-    ws["A2"] = ("One row per plant. Pick each plant's Division from the dropdown (needed for the division view). "
-                "Set Active = No to take a plant out of every total. Add new plants (e.g. Europe) in the empty rows.")
+    ws["A2"] = ("Add a region: type its name in the Regions list (right). Add a plant: fill an empty row – Region, Plant #, Location, "
+                "Plant manager. Each region shows up to 15 plants; every plant gets its own gauge on the Regional Scorecard and a "
+                "ready-made block of the 32 Bronze items on the Tracker. Active = No takes a plant out of every total.")
     ws["A2"].font = F(10, False, MUTED)
     ws.merge_cells("A2:F2")
     ws["A2"].alignment = Alignment(wrap_text=True, vertical="top")
-    ws.row_dimensions[2].height = 30
-    header(ws, 4, 1, [("Plant #", 1), ("Location", 1), ("Plant manager", 1), ("Division", 1), ("Active", 1), ("Label", 1)])
+    ws.row_dimensions[2].height = 44
+    header(ws, 4, 1, [("Region", 1), ("Plant #", 1), ("Location", 1), ("Plant manager", 1), ("Active", 1), ("Label", 1), ("# in region", 1)])
+    sel = "'Regional Scorecard'!$D$3"
     for k in range(PLANT_ROWS):
         r = P0 + k
         if k < len(PLANTS):
             num, loc, mgr = PLANTS[k]
-            ws[f"A{r}"], ws[f"B{r}"], ws[f"C{r}"], ws[f"E{r}"] = num, loc, mgr, "Yes"
-        ws[f"F{r}"] = f'=IF(A{r}="","",A{r}&" · "&B{r})'
-        for col in "ABCDEF":
+            ws[f"A{r}"], ws[f"B{r}"], ws[f"C{r}"], ws[f"D{r}"], ws[f"E{r}"] = DEFAULT_REGION, num, loc, mgr, "Yes"
+        ws[f"F{r}"] = f'=IF(B{r}="","",B{r}&" · "&C{r})'
+        # running number of this plant inside the region selected on the Regional Scorecard (drives the gauges)
+        ws[f"G{r}"] = (f'=IF(AND(B{r}<>"",E{r}<>"No",A{r}={sel}),COUNTIFS($A${P0}:A{r},{sel},$B${P0}:B{r},"<>",$E${P0}:E{r},"<>No"),"")')
+        for col in "ABCDEFG":
             c = ws[f"{col}{r}"]
-            c.border, c.font = BOX, F(10, col == "A")
+            c.border, c.font = BOX, F(10, col == "B", "FF9A928A" if col == "G" else None)
             c.fill = fill(INPUT) if col in "ABCDE" else PatternFill(fill_type=None)
-            c.alignment = Alignment(horizontal="center" if col in "AE" else "left", vertical="center")
-    for col, w in zip("ABCDEF", (10, 20, 22, 28, 9, 26)):
+            c.alignment = Alignment(horizontal="center" if col in "BEG" else "left", vertical="center")
+    for col, w in zip("ABCDEFGHIJK", (18, 10, 20, 20, 8, 26, 10, 3, 24, 10, 10)):
         ws.column_dimensions[col].width = w
-    for col, lst in (("D", '"' + ",".join(DIVISIONS) + '"'), ("E", '"Yes,No"')):
-        dv = DataValidation(type="list", formula1=lst, allow_blank=True)
-        dv.add(f"{col}{P0}:{col}{PLAST}")
-        ws.add_data_validation(dv)
-    ws.conditional_formatting.add(f"D{P0}:D{PLAST}", FormulaRule(formula=[f'AND($A{P0}<>"",$D{P0}="")'], fill=fill("FFF8E3DF")))
-    ws["H4"] = "Pink division = not assigned yet"
-    ws["H4"].font = F(9, False, MUTED, True)
+    # regions list
+    header(ws, 4, 9, [("Regions (add names here)", 1), ("Plants", 1), ("Score", 1)])
+    for k in range(REGION_ROWS):
+        r = P0 + k
+        if k == 0:
+            ws[f"I{r}"] = DEFAULT_REGION
+        ws[f"J{r}"] = f'=IF(I{r}="","",COUNTIFS($A${P0}:$A${PLAST},I{r},$B${P0}:$B${PLAST},"<>",$E${P0}:$E${PLAST},"<>No"))'
+        ws[f"K{r}"] = f'=IF(OR(I{r}="",N(J{r})=0),"",SUMPRODUCT(($A${P0}:$A${PLAST}=I{r})*($E${P0}:$E${PLAST}<>"No")*($B${P0}:$B${PLAST}<>""),$H${P0}:$H${PLAST})/SUMPRODUCT(($A${P0}:$A${PLAST}=I{r})*($E${P0}:$E${PLAST}<>"No")*($B${P0}:$B${PLAST}<>""),$L${P0}:$L${PLAST}))'
+        for col in "IJK":
+            c = ws[f"{col}{r}"]
+            c.border, c.font = BOX, F(10, col == "I")
+            c.fill = fill(INPUT) if col == "I" else PatternFill(fill_type=None)
+            c.alignment = Alignment(horizontal="left" if col == "I" else "center", vertical="center")
+        ws[f"K{r}"].number_format = "0%"
+        ws.conditional_formatting.add(f"J{r}", CellIsRule(operator="greaterThan", formula=[str(SLOTS)], fill=fill("FFF8E3DF"), font=Font(color="FFC2412D", bold=True)))
+    ws[f"I{P0 + REGION_ROWS}"] = f"Pink = more than {SLOTS} active plants (only the first {SLOTS} get gauges)"
+    ws[f"I{P0 + REGION_ROWS}"].font = F(8, False, MUTED, True)
+    # hidden helpers: earned points and items per plant (for the region score in the list)
+    T = lambda c: f"Tracker!${c}${T0}:${c}${TLAST}"
+    for k in range(PLANT_ROWS):
+        r = P0 + k
+        ws[f"H{r}"] = f'=IF(B{r}="",0,COUNTIFS({T("A")},B{r},{T("D")},"<>",{T("E")},"Complete")+0.5*COUNTIFS({T("A")},B{r},{T("D")},"<>",{T("E")},"In progress"))'
+        ws[f"L{r}"] = f'=IF(B{r}="",0,COUNTIFS({T("A")},B{r},{T("D")},"<>"))'
+    ws.column_dimensions["H"].hidden = True
+    ws.column_dimensions["L"].hidden = True
+    dv = DataValidation(type="list", formula1=f"=$I${P0}:$I${P0 + REGION_ROWS - 1}", allow_blank=True)
+    dv.add(f"A{P0}:A{PLAST}")
+    ws.add_data_validation(dv)
+    dv = DataValidation(type="list", formula1='"Yes,No"', allow_blank=True)
+    dv.add(f"E{P0}:E{PLAST}")
+    ws.add_data_validation(dv)
+    ws.conditional_formatting.add(f"B{P0}:B{PLAST}", FormulaRule(formula=[f'AND(B{P0}<>"",COUNTIF($B${P0}:$B${PLAST},B{P0})>1)'], fill=fill("FFF8E3DF")))
+    ws.conditional_formatting.add(f"A{P0}:A{PLAST}", FormulaRule(formula=[f'AND(B{P0}<>"",A{P0}="")'], fill=fill("FFF8E3DF")))
     ws.freeze_panes = "A5"
 
 
@@ -182,7 +213,8 @@ def build_tracker(wb, items):
     ws["A1"].font = F(16, True, INK)
     ws["A2"] = ("How to use: filter column A to your plant. Edit only the shaded columns – Status, Owner, Target date, Notes / Evidence "
                 "and Lead approved (Yes / No, set by the pillar lead / owner). Each pillar of each plant has empty rows for new tasks – "
-                "type the action item in column D and it is counted. Below the plant blocks, enter Plant # and Pillar first.")
+                "type the action item in column D and it is counted. Each Plants-tab row has its own block here: Plant # fills in by itself "
+                "(grey blocks = empty plant slots). Below the blocks, enter Plant # and Pillar first.")
     ws["A2"].font = F(10, False, MUTED)
     ws["A2"].alignment = Alignment(wrap_text=True, vertical="top")
     ws.merge_cells("A2:K2")
@@ -191,7 +223,8 @@ def build_tracker(wb, items):
              "Lead approved", "Score", "Overdue"]
     header(ws, 4, 1, [(h, 1) for h in heads])
     rows = []
-    for pi, (num, _loc, _mgr) in enumerate(PLANTS):
+    for pi in range(PLANT_ROWS):
+        num = f'=IF(Plants!$B${P0 + pi}="","",Plants!$B${P0 + pi})'
         for gi, code in enumerate(CODES):
             recs = items[code]
             for k, (item_no, text, status) in enumerate(recs):
@@ -216,15 +249,17 @@ def build_tracker(wb, items):
         ws[f"G{r}"].number_format = "mm/dd/yyyy"
         ws[f"J{r}"].number_format = "0%"
     rng = lambda col: f"{col}{T0}:{col}{TLAST}"
-    for col, f1 in (("A", f"=Plants!$A${P0}:$A${PLAST}"), ("B", '"' + ",".join(CODES) + '"'),
-                    ("E", '"Not started,In progress,Complete"'), ("I", '"Yes,No"')):
+    free0 = T0 + len(rows)                      # first row after the plant blocks
+    for col, f1, area in (("A", f"=Plants!$B${P0}:$B${PLAST}", f"A{free0}:A{TLAST}"), ("B", '"' + ",".join(CODES) + '"', f"B{free0}:B{TLAST}"),
+                          ("E", '"Not started,In progress,Complete"', rng("E")), ("I", '"Yes,No"', rng("I"))):
         dv = DataValidation(type="list", formula1=f1, allow_blank=True)
-        dv.add(rng(col))
+        dv.add(area)
         ws.add_data_validation(dv)
     dv = DataValidation(type="date", operator="greaterThan", formula1="36526", allow_blank=True)
     dv.add(rng("G"))
     ws.add_data_validation(dv)
     cf = ws.conditional_formatting
+    cf.add(f"A{T0}:K{free0 - 1}", FormulaRule(formula=[f'$A{T0}=""'], font=Font(color="FFC8C2BA"), stopIfTrue=True))
     cf.add(rng("E"), CellIsRule(operator="equal", formula=['"Complete"'], fill=fill("FFE3F2E8"), font=Font(color="FF2F8A4F", bold=True)))
     cf.add(rng("E"), CellIsRule(operator="equal", formula=['"In progress"'], fill=fill("FFFBF0D9"), font=Font(color="FFC98A12", bold=True)))
     cf.add(rng("E"), CellIsRule(operator="equal", formula=['"Not started"'], fill=fill("FFF8E3DF"), font=Font(color="FFC2412D", bold=True)))
@@ -235,8 +270,8 @@ def build_tracker(wb, items):
     cf.add(rng("I"), CellIsRule(operator="equal", formula=['"Yes"'], fill=fill("FFE3F2E8"), font=Font(color="FF2F8A4F", bold=True)))
     cf.add(rng("I"), FormulaRule(formula=[f'AND($E{T0}="Complete",$I{T0}<>"Yes")'], fill=fill("FFFBF0D9"), font=Font(color="FFC98A12", bold=True)))
     cf.add(rng("I"), CellIsRule(operator="equal", formula=['"No"'], fill=fill("FFF8E3DF"), font=Font(color="FFC2412D", bold=True)))
-    cf.add(rng("A"), FormulaRule(formula=[f'AND($D{T0}<>"",$A{T0}="")'], fill=fill("FFF8E3DF")))
-    cf.add(rng("B"), FormulaRule(formula=[f'AND($D{T0}<>"",$B{T0}="")'], fill=fill("FFF8E3DF")))
+    cf.add(f"A{free0}:A{TLAST}", FormulaRule(formula=[f'AND($D{free0}<>"",$A{free0}="")'], fill=fill("FFF8E3DF")))
+    cf.add(f"B{free0}:B{TLAST}", FormulaRule(formula=[f'AND($D{free0}<>"",$B{free0}="")'], fill=fill("FFF8E3DF")))
     for col, w in zip("ABCDEFGHIJK", (9, 8, 9, 55, 14, 16, 12, 34, 13, 8, 10)):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "E5"
@@ -260,169 +295,138 @@ def counts(plant, pillar=None):
 
 
 def build_regional(wb, gd):
+    """Regional manager view: overall region score + one overall gauge per plant + table by plant."""
+    from openpyxl.utils import get_column_letter as L
     ws = wb["Regional Scorecard"]
     ws.sheet_view.showGridLines = False
     ws.column_dimensions["A"].width = 2
     for col in "BCDEFGHIJKLMNOPQRSTUV":
         ws.column_dimensions[col].width = 10.5
-    ws.column_dimensions["M"].width = 17
-    ws.column_dimensions["P"].width = 22
-    ws.column_dimensions["G"].width = 13
-    ws.column_dimensions["H"].width = 13
-    ws["B1"] = "Regional Scorecard – GPS Bronze Level Readiness"
+    ws.column_dimensions["N"].width = 18
+    ws["B1"] = '="Regional Scorecard – "&$D$3&" · GPS Bronze Level Readiness"'
     ws["B1"].font = F(20, True, INK)
     ws.row_dimensions[1].height = 25.5
-    ws["B2"] = '="Updated automatically from the Tracker sheet · as of "&TEXT(TODAY(),"mmm d, yyyy")'
+    ws["B2"] = '="Overall result per plant · updated automatically from the Tracker sheet · as of "&TEXT(TODAY(),"mmm d, yyyy")'
     ws["B2"].font = F(10, False, MUTED)
-    ws["B3"] = ("Score = (Complete + 0.5 × In progress) ÷ items. Status: At risk <34% · Progressing 34–66% · On track ≥67% · "
-                "Bronze achieved = all items complete. Lead approved = completed items signed off by the pillar lead / owner.")
-    ws["B3"].font = F(9, False, MUTED)
-    # ---------------- plant table (rows 30..) first: division table sums it
-    p_hdr = PG0 + 3 * PG_STEP + 3
-    ws[f"B{p_hdr - 2}"] = "By plant"
-    ws[f"B{p_hdr - 2}"].font = F(14, True, INK)
-    header(ws, p_hdr, 2, [("Plant #", 1), ("Location", 2), ("Plant manager", 2), ("Division", 2), ("Items", 1), ("Complete", 1),
-                          ("In progress", 1), ("Not started", 1), ("Overdue", 1), ("Lead approved", 1), ("Score", 1), ("Status", 1)])
+    ws["B3"] = "Select region ▸"
+    ws["B3"].font = F(11, True, BROWN)
+    sel = ws["D3"]
+    sel.value = DEFAULT_REGION
+    med = Side("medium", color=BROWN)
+    sel.font, sel.fill, sel.border = F(13, True, INK), fill(INPUT), Border(left=med, right=med, top=med, bottom=med)
+    sel.alignment = Alignment(horizontal="center", vertical="center")
+    ws.merge_cells("D3:F3")
+    ws.row_dimensions[3].height = 22
+    dv = DataValidation(type="list", formula1=f"=Plants!$I${P0}:$I${P0 + REGION_ROWS - 1}", allow_blank=False)
+    dv.promptTitle, dv.prompt, dv.showInputMessage = "Region", "Pick a region - the score, gauges and table switch to its plants.", True
+    dv.add("D3")
+    ws.add_data_validation(dv)
+    ws["H3"] = ("Score = (Complete + 0.5 × In progress) ÷ items · At risk <34% · Progressing 34–66% · On track ≥67% · "
+                "Bronze achieved = all items complete")
+    ws["H3"].font = F(9, False, MUTED)
+    # ---------------- table by plant (built first: the region score sums it)
+    p_hdr = PG0 + 3 * PG_STEP + 2
+    ws[f"B{p_hdr - 1}"] = "By plant"
+    ws[f"B{p_hdr - 1}"].font = F(14, True, INK)
+    header(ws, p_hdr, 2, [("Plant #", 1), ("Location", 2), ("Plant manager", 2), ("Items", 1), ("Complete", 1), ("In progress", 1),
+                          ("Not started", 1), ("Overdue", 1), ("Lead approved", 1), ("Score", 1), ("Status", 1)])
     pf = p_hdr + 1
-    for k in range(PLANT_ROWS):
-        r, pr = pf + k, P0 + k
-        on = f'AND(Plants!$A${pr}<>"",Plants!$E${pr}<>"No")'
+    for k in range(SLOTS):
+        r = pf + k
+        idx = f"MATCH({k + 1},Plants!$G${P0}:$G${PLAST},0)"
         c = counts(f"$B{r}")
-        put(ws, f"B{r}", f'=IF({on},Plants!$A${pr},"")', bold=True)
-        put(ws, f"C{r}", f'=IF($B{r}="","",Plants!$B${pr}&"")', align="left")
-        put(ws, f"E{r}", f'=IF($B{r}="","",Plants!$C${pr}&"")', align="left")
-        put(ws, f"G{r}", f'=IF($B{r}="","",IF(Plants!$D${pr}="","Unassigned",Plants!$D${pr}))', align="left")
-        for col in "DFH":
+        put(ws, f"B{r}", f'=IFERROR(INDEX(Plants!$B${P0}:$B${PLAST},{idx}),"")', bold=True)
+        put(ws, f"C{r}", f'=IF($B{r}="","",INDEX(Plants!$C${P0}:$C${PLAST},{idx})&"")', align="left")
+        put(ws, f"E{r}", f'=IF($B{r}="","",INDEX(Plants!$D${P0}:$D${PLAST},{idx})&"")', align="left")
+        for col in "DF":
             ws[f"{col}{r}"].border = BOX
-        for a, b in (("C", "D"), ("E", "F"), ("G", "H")):
-            ws.merge_cells(f"{a}{r}:{b}{r}")
-        put(ws, f"I{r}", f'=IF($B{r}="","",{c["items"]})')
-        put(ws, f"J{r}", f'=IF($B{r}="","",{c["comp"]})')
-        put(ws, f"K{r}", f'=IF($B{r}="","",{c["ip"]})')
-        put(ws, f"L{r}", f'=IF($B{r}="","",I{r}-J{r}-K{r})')
-        put(ws, f"M{r}", f'=IF($B{r}="","",{c["over"]})')
-        put(ws, f"N{r}", f'=IF($B{r}="","",{c["appr"]})')
-        put(ws, f"O{r}", f'=IF($B{r}="","",IF(I{r}=0,0,(J{r}+0.5*K{r})/I{r}))', fmt="0%")
-        put(ws, f"P{r}", f'=IF($B{r}="","",' + status_formula(f"I{r}", f"J{r}", f"O{r}")[1:] + ")")
-    pl = pf + PLANT_ROWS - 1
+        ws.merge_cells(f"C{r}:D{r}")
+        ws.merge_cells(f"E{r}:F{r}")
+        put(ws, f"G{r}", f'=IF($B{r}="","",{c["items"]})')
+        put(ws, f"H{r}", f'=IF($B{r}="","",{c["comp"]})')
+        put(ws, f"I{r}", f'=IF($B{r}="","",{c["ip"]})')
+        put(ws, f"J{r}", f'=IF($B{r}="","",G{r}-H{r}-I{r})')
+        put(ws, f"K{r}", f'=IF($B{r}="","",{c["over"]})')
+        put(ws, f"L{r}", f'=IF($B{r}="","",{c["appr"]})')
+        put(ws, f"M{r}", f'=IF($B{r}="","",IF(G{r}=0,0,(H{r}+0.5*I{r})/G{r}))', fmt="0%")
+        put(ws, f"N{r}", f'=IF($B{r}="","",' + status_formula(f"G{r}", f"H{r}", f"M{r}")[1:] + ")")
+    pl = pf + SLOTS - 1
     tr = pl + 1
-    put(ws, f"B{tr}", "TOTAL", total=True)
-    put(ws, f"C{tr}", "Region", align="left", total=True)
-    for col in "DEFGH":
+    put(ws, f"B{tr}", "REGION", total=True)
+    for col in "CDEF":
         put(ws, f"{col}{tr}", None, total=True)
-    ws.merge_cells(f"C{tr}:H{tr}")
-    for col in "IJKLMN":
+    ws[f"C{tr}"] = '=COUNT(B' + str(pf) + ':B' + str(pl) + ')&" plants"'
+    ws.merge_cells(f"C{tr}:F{tr}")
+    for col in "GHIJKL":
         put(ws, f"{col}{tr}", f"=SUM({col}{pf}:{col}{pl})", total=True)
-    put(ws, f"O{tr}", f"=IF(I{tr}=0,0,(J{tr}+0.5*K{tr})/I{tr})", fmt="0%", total=True)
-    put(ws, f"P{tr}", f'=COUNTIF(P{pf}:P{pl},"Bronze achieved")&" of "&COUNT(B{pf}:B{pl})&" plants at Bronze"', total=True)
-    status_cf(ws, f"P{pf}:P{pl}")
-    ws.conditional_formatting.add(f"M{pf}:M{tr}", CellIsRule(operator="greaterThan", formula=["0"], font=Font(color="FFC2412D", bold=True)))
-    ws.conditional_formatting.add(f"O{pf}:O{pl}", __import__("openpyxl").formatting.rule.DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="A8662F"))
-    ws.conditional_formatting.add(f"G{pf}:G{pl}", CellIsRule(operator="equal", formula=['"Unassigned"'], fill=fill("FFF8E3DF"), font=Font(color="FFC2412D", italic=True)))
-    # ---------------- division table rows 5..11
-    header(ws, 5, 2, [("Division", 3), ("Plants", 1), ("Items", 1), ("Complete", 1), ("In progress", 1), ("Not started", 1),
-                      ("Overdue", 1), ("Lead approved", 1), ("Score", 1), ("Status", 1)])
-    rows = DIVISIONS + ["Unassigned"]
-    for k, dname in enumerate(rows):
-        r = 6 + k
-        put(ws, f"B{r}", dname, bold=True, align="left")
-        for col in "CD":
-            ws[f"{col}{r}"].border = BOX
-        ws.merge_cells(f"B{r}:D{r}")
-        crit = f'$G${pf}:$G${pl},$B{r}'
-        put(ws, f"E{r}", f'=COUNTIFS({crit})')
-        for col, src in zip("FGHIJK", "IJKLMN"):
-            put(ws, f"{col}{r}", f'=SUMIFS({src}${pf}:{src}${pl},{crit})')
-        put(ws, f"L{r}", f"=IF(F{r}=0,0,(G{r}+0.5*H{r})/F{r})", fmt="0%")
-        put(ws, f"M{r}", f'=IF(E{r}=0,"No plants",' + status_formula(f"F{r}", f"G{r}", f"L{r}")[1:] + ")")
-    rt = 6 + len(rows)
-    put(ws, f"B{rt}", "REGION TOTAL", total=True, align="left")
+    put(ws, f"M{tr}", f"=IF(G{tr}=0,0,(H{tr}+0.5*I{tr})/G{tr})", fmt="0%", total=True)
+    put(ws, f"N{tr}", f'=COUNTIF(N{pf}:N{pl},"Bronze achieved")&" of "&COUNT(B{pf}:B{pl})&" at Bronze"', total=True)
+    status_cf(ws, f"N{pf}:N{pl}")
+    ws.conditional_formatting.add(f"K{pf}:K{tr}", CellIsRule(operator="greaterThan", formula=["0"], font=Font(color="FFC2412D", bold=True)))
+    ws.conditional_formatting.add(f"M{pf}:M{pl}", __import__("openpyxl").formatting.rule.DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="A8662F"))
+    # ---------------- overall region score (top): one line + big gauge
+    header(ws, 5, 2, [("Region", 3), ("Plants", 1), ("Items", 1), ("Complete", 1), ("In progress", 1), ("Not started", 1),
+                      ("Overdue", 1), ("Score", 1), ("Status", 2)])
+    put(ws, "B6", "=$D$3", bold=True, align="left", total=True)
     for col in "CD":
-        put(ws, f"{col}{rt}", None, total=True)
-    ws.merge_cells(f"B{rt}:D{rt}")
-    put(ws, f"E{rt}", f"=SUM(E6:E{rt - 1})", total=True)
-    for col in "FGHIJK":
-        put(ws, f"{col}{rt}", f"=SUM({col}6:{col}{rt - 1})", total=True)
-    put(ws, f"L{rt}", f"=IF(F{rt}=0,0,(G{rt}+0.5*H{rt})/F{rt})", fmt="0%", total=True)
-    put(ws, f"M{rt}", f'=COUNTIF(P{pf}:P{pl},"Bronze achieved")&" of "&E{rt}&" at Bronze"', total=True)
-    status_cf(ws, f"M6:M{rt - 1}")
-    ws.conditional_formatting.add(f"J6:J{rt}", CellIsRule(operator="greaterThan", formula=["0"], font=Font(color="FFC2412D", bold=True)))
-    ws.conditional_formatting.add(f"L6:L{rt - 1}", __import__("openpyxl").formatting.rule.DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="A8662F"))
-    ws.conditional_formatting.add(f"B{rt - 1}:M{rt - 1}", FormulaRule(formula=[f"$E${rt - 1}=0"], font=Font(color="FFB8B0A8")))
-    for r in range(6, rt + 1):
-        ws.row_dimensions[r].height = 18
-    # overall gauge (O4) + labels
-    ws["O4"] = "REGION READINESS"
-    ws["O4"].font = F(11, True, MUTED)
-    gd["A3"], gd["B3"], gd["C3"], gd["D3"] = "Region", f"='Regional Scorecard'!L{rt}", "=1-B3", 1
-    gauge(ws, gd, 3, "O5", big=True)
-    ws["P12"] = f"=L{rt}"
-    ws["P12"].font = F(20, True, BROWN)
-    ws["P12"].number_format = "0%"
-    ws["P12"].alignment = Alignment(horizontal="center")
-    ws["O13"] = f'=G{rt}&" of "&F{rt}&" items complete · "&H{rt}&" in progress · "&E{rt}&" plants"'
-    ws["O13"].font = F(10, False, INK)
-    # plant gauges: one per plant slot (empty slots stay blank), 5 per row
-    from openpyxl.utils import get_column_letter as L
-    ws["B15"] = "Plant gauges"
-    ws["B15"].font = F(14, True, INK)
-    for k in range(PLANT_ROWS):
-        r = pf + k                                   # row in the 'By plant' table
+        put(ws, f"{col}6", None, total=True)
+    ws.merge_cells("B6:D6")
+    put(ws, "E6", f"=COUNT(B{pf}:B{pl})", total=True)
+    for col, src in zip("FGHIJ", "GHIJK"):
+        put(ws, f"{col}6", f"={src}{tr}", total=True)
+    put(ws, "K6", f"=M{tr}", fmt="0%", total=True)
+    put(ws, "L6", f'=IF(E6=0,"No plants",IF(F6=0,"No items",IF(G6=F6,"Bronze achieved",IF(K6>=0.67,"On track",IF(K6>=0.34,"Progressing","At risk")))))', total=True)
+    put(ws, "M6", None, total=True)
+    ws.merge_cells("L6:M6")
+    status_cf(ws, "L6")
+    ws.row_dimensions[6].height = 22
+    ws["B8"] = f'=COUNTIF(N{pf}:N{pl},"Bronze achieved")&" of "&E6&" plants at Bronze · "&G6&" of "&F6&" items complete · "&H6&" in progress · "&J6&" overdue"'
+    ws["B8"].font = F(11, True, INK)
+    ws["P2"] = "REGION OVERALL"
+    ws["P2"].font = F(11, True, MUTED)
+    gd["A3"], gd["B3"], gd["C3"], gd["D3"] = "Region", "='Regional Scorecard'!K6", "=1-B3", 1
+    gauge(ws, gd, 3, "P3", big=True)
+    ws.merge_cells("P9:S9")
+    ws["P9"] = "=K6"
+    ws["P9"].font = F(24, True, BROWN)
+    ws["P9"].number_format = "0%"
+    ws["P9"].alignment = Alignment(horizontal="center")
+    ws.row_dimensions[9].height = 30
+    # ---------------- one overall gauge per plant (15 slots, 5 per row)
+    ws[f"B{PG0 - 1}"] = "Plant overall"
+    ws[f"B{PG0 - 1}"].font = F(14, True, INK)
+    for k in range(SLOTS):
+        r = pf + k
         col = 2 + (k % 5) * 4
         top = PG0 + (k // 5) * PG_STEP
         a, b = L(col), L(col + 2)
         ws[f"{a}{top}"] = f'=IF($B${r}="","",$B${r}&" · "&$C${r})'
         ws[f"{a}{top}"].font = F(11, True, INK)
-        ws[f"{a}{top + 1}"] = f'=IF($B${r}="","",$P${r})'
+        ws[f"{a}{top + 1}"] = f'=IF($B${r}="","",$N${r})'
         ws[f"{a}{top + 1}"].font = F(9, True, MUTED)
         status_cf(ws, f"{a}{top + 1}")
         g = 20 + k
         gd[f"A{g}"] = f"='Regional Scorecard'!B{r}"
-        gd[f"B{g}"] = f"=IF('Regional Scorecard'!B{r}=\"\",\"\",'Regional Scorecard'!O{r})"
+        gd[f"B{g}"] = f"=IF('Regional Scorecard'!B{r}=\"\",\"\",'Regional Scorecard'!M{r})"
         gd[f"C{g}"] = f'=IF(B{g}="","",1-B{g})'
         gd[f"D{g}"] = f'=IF(B{g}="","",1)'
         gauge(ws, gd, g, f"{a}{top + 2}")
-        for n, (val, font, fmt) in enumerate(((f'=IF($B${r}="","",$O${r})', F(18, True, BROWN), "0%"),
-                                               (f'=IF($B${r}="","",$J${r}&" of "&$I${r}&" complete")', F(9, False, INK), None),
+        for n, (val, font, fmt) in enumerate(((f'=IF($B${r}="","",$M${r})', F(18, True, BROWN), "0%"),
+                                               (f'=IF($B${r}="","",$H${r}&" of "&$G${r}&" complete")', F(9, False, INK), None),
                                                (f'=IF($B${r}="","",$E${r})', F(9, False, MUTED, True), None))):
             rr = top + 9 + n
             ws.merge_cells(f"{a}{rr}:{b}{rr}")
-            c = ws[f"{a}{rr}"]
-            c.value, c.font = val, font
-            c.alignment = Alignment(horizontal="center")
+            cc = ws[f"{a}{rr}"]
+            cc.value, cc.font = val, font
+            cc.alignment = Alignment(horizontal="center")
             if fmt:
-                c.number_format = fmt
+                cc.number_format = fmt
         ws.row_dimensions[top + 9].height = 26.1
-    # ---------------- heat map: pillar score by plant
-    h0 = tr + 3
-    ws[f"B{h0 - 1}"] = "Pillar score by plant"
-    ws[f"B{h0 - 1}"].font = F(14, True, INK)
-    header(ws, h0, 2, [("Plant #", 1), ("Location", 2)] + [(code, 1) for code in CODES] + [("Overall", 1), ("Bronze pillars", 1)])
-    from openpyxl.utils import get_column_letter as L
-    for k in range(PLANT_ROWS):
-        r, src = h0 + 1 + k, pf + k
-        put(ws, f"B{r}", f"=IF(B{src}=\"\",\"\",B{src})", bold=True)
-        put(ws, f"C{r}", f'=IF(B{r}="","",C{src})', align="left")
-        ws[f"D{r}"].border = BOX
-        ws.merge_cells(f"C{r}:D{r}")
-        for j, code in enumerate(CODES):
-            col = L(5 + j)
-            base = f'{TR("A")},$B{r},{TR("B")},"{code}",{TR("D")},"<>"'
-            put(ws, f"{col}{r}", f'=IF($B{r}="","",IF(COUNTIFS({base})=0,"",(COUNTIFS({base},{TR("E")},"Complete")+0.5*COUNTIFS({base},{TR("E")},"In progress"))/COUNTIFS({base})))', fmt="0%")
-        put(ws, f"N{r}", f'=IF($B{r}="","",O{src})', fmt="0%", bold=True)
-        put(ws, f"O{r}", f'=IF($B{r}="","",COUNTIF(E{r}:M{r},1)&" of "&COUNT(E{r}:M{r}))')
-    hr = f"E{h0 + 1}:N{h0 + PLANT_ROWS}"
-    tl = f"E{h0 + 1}"
-    for formula, f_, c in ((f"AND(ISNUMBER({tl}),{tl}=1)", TOTAL, BROWN), (f"AND(ISNUMBER({tl}),{tl}>=0.67)", "FFE3F2E8", "FF2F8A4F"),
-                           (f"AND(ISNUMBER({tl}),{tl}>=0.34)", "FFFBF0D9", "FFC98A12"), (f"ISNUMBER({tl})", "FFF8E3DF", "FFC2412D")):
-        ws.conditional_formatting.add(hr, FormulaRule(formula=[formula], fill=fill(f_), font=Font(color=c, bold=True), stopIfTrue=True))
-    ws[f"B{h0 + PLANT_ROWS + 1}"] = "Colours: brown = Bronze achieved (100%) · green = on track ≥67% · amber = progressing 34–66% · red = at risk <34% · blank = no items"
-    ws[f"B{h0 + PLANT_ROWS + 1}"].font = F(9, False, MUTED, True)
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
-    ws.print_area = f"A1:V{h0 + PLANT_ROWS + 1}"
-    return rt
+    ws.print_area = f"A1:V{tr}"
+    return tr
 
 
 def build_plant_dashboard(wb, gd):
@@ -446,12 +450,12 @@ def build_plant_dashboard(wb, gd):
                                                                          top=Side("medium", color=BROWN), bottom=Side("medium", color=BROWN))
     sel.alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 24
-    dv = DataValidation(type="list", formula1=f"=Plants!$A${P0}:$A${PLAST}", allow_blank=False)
+    dv = DataValidation(type="list", formula1=f"=Plants!$B${P0}:$B${PLAST}", allow_blank=False)
     dv.promptTitle, dv.prompt, dv.showInputMessage = "Plant", "Pick a plant number - the whole dashboard and its gauges update.", True
     dv.add("D2")
     ws.add_data_validation(dv)
-    look = lambda col: f'IFERROR(INDEX(Plants!${col}${P0}:${col}${PLAST},MATCH($D$2,Plants!$A${P0}:$A${PLAST},0)),"")'
-    ws["E2"] = f'={look("B")}&"   ·   Plant manager: "&{look("C")}&"   ·   "&IF({look("D")}="","Division not assigned",{look("D")})&"   ·   as of "&TEXT(TODAY(),"mmm d, yyyy")'
+    look = lambda col: f'IFERROR(INDEX(Plants!${col}${P0}:${col}${PLAST},MATCH($D$2,Plants!$B${P0}:$B${PLAST},0)),"")'
+    ws["E2"] = f'={look("C")}&"   ·   Plant manager: "&{look("D")}&"   ·   "&{look("A")}&"   ·   as of "&TEXT(TODAY(),"mmm d, yyyy")'
     ws["E2"].font = F(11, True, INK)
     ws["B3"] = ("Score = (Complete + 0.5 × In progress) ÷ items. Status: At risk <34% · Progressing 34–66% · On track ≥67% · "
                 "Bronze achieved = all items complete. Lead approved = completed items signed off by the pillar lead / owner.")
