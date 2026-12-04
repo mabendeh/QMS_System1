@@ -1,6 +1,10 @@
 """Build the GPS Scorecard app (single offline HTML file).
 
-    python3 -I build_app.py <GPS_Bronze_Level_Tracker.xlsx> <world_paths.json> [out.html]
+    python3 -I build_app.py <GPS_Bronze_Level_Tracker.xlsx> <world_paths.json> [out.html]          # demo build
+    python3 -I build_app.py --live <GPS_Bronze_Level_Tracker.xlsx> <world_paths.json> [out.html]   # live build
+
+Live build: no demo progress, no demo logins, no example plants. The real plants start in "Region 1"
+(North America, rename/split in the app) and the first person to open it creates the Director login.
 
 The template (src/app.html) holds no company data. This script injects:
   * the Bronze item template (read from the tracker workbook)
@@ -58,9 +62,18 @@ def seed(src):
             "sites": sites, "users": users}
 
 
-def main(src, world, out):
-    html = open(os.path.join(HERE, "src", "app.html"), encoding="utf-8").read()
+def live_seed(src):
     s = seed(src)
+    s["live"] = True
+    s["regions"] = [{"id": "reg_r1", "continentId": "con_na", "name": "Region 1", "division": "", "area": "", "notes": ""}]
+    s["sites"] = [{k: v for k, v in x.items() if k != "demoLevel"} | {"regionId": "reg_r1"} for x in s["sites"] if x["regionId"] != "reg_eu"]
+    s["users"] = []
+    return s
+
+
+def main(src, world, out, live=False):
+    html = open(os.path.join(HERE, "src", "app.html"), encoding="utf-8").read()
+    s = live_seed(src) if live else seed(src)
     assert len(s["template"]) == 32, len(s["template"])
     paths = json.load(open(world))
     html = html.replace("/*__SEED__*/null", json.dumps(s, ensure_ascii=False).replace("</", "<\\/"))
@@ -68,8 +81,12 @@ def main(src, world, out):
     assert "__SEED__" not in html and "__WORLD__" not in html
     os.makedirs(os.path.dirname(out), exist_ok=True)
     open(out, "w", encoding="utf-8").write(html)
-    print(f"wrote {out} ({os.path.getsize(out) // 1024} KB): {len(s['sites'])} sites, {len(s['template'])} Bronze items, {len(s['users'])} demo logins")
+    print(f"wrote {out} ({os.path.getsize(out) // 1024} KB): {'LIVE' if live else 'DEMO'}, {len(s['sites'])} sites, {len(s['template'])} Bronze items, {len(s['users'])} logins")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else os.path.join(HERE, "dist", "GPS_Scorecard_App.html"))
+    args = sys.argv[1:]
+    live = "--live" in args
+    args = [a for a in args if a != "--live"]
+    default = os.path.join(HERE, "dist", "GPS_Scorecard.html" if live else "GPS_Scorecard_App.html")
+    main(args[0], args[1], args[2] if len(args) > 2 else default, live)

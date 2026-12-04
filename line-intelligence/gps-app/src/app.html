@@ -172,6 +172,17 @@ td.site{white-space:nowrap}
       <div class="err" id="lg-err"></div>
       <button class="btn primary block" type="submit">Sign in</button>
     </form>
+    <form id="setup-form" class="hidden" autocomplete="off">
+      <p style="margin-top:0"><b>First-time setup.</b> Create the Global CI Director login. You will add regions, plants and the other logins from inside the app.</p>
+      <label for="su-company">Company name</label><input id="su-company" type="text">
+      <label for="su-name">Your full name</label><input id="su-name" type="text">
+      <label for="su-email">Email</label><input id="su-email" type="text" placeholder="name@company.com">
+      <label for="su-user">Username</label><input id="su-user" type="text" value="director">
+      <label for="su-pass">Password (at least 8 characters)</label><input id="su-pass" type="password" autocomplete="new-password">
+      <label for="su-pass2">Confirm password</label><input id="su-pass2" type="password" autocomplete="new-password">
+      <div class="err" id="su-err"></div>
+      <button class="btn primary block" type="submit">Create Director login</button>
+    </form>
     <div class="demo-accts" id="demo-accts"></div>
   </div>
 </section>
@@ -200,7 +211,8 @@ td.site{white-space:nowrap}
    ===================================================================================== */
 const SEED = /*__SEED__*/null;
 const WORLD = /*__WORLD__*/[];
-const STORE_KEY = "gps_scorecard_app_v1";
+const LIVE = !!(SEED && SEED.live);
+const STORE_KEY = LIVE ? "gps_scorecard_live_v1" : "gps_scorecard_app_v1";
 const DEFAULT_DIVISIONS = ["Dry Mix / Frozen", "Tortilla", "North America Bakery & PDC", "Europe"];
 const divisions = () => DB.divisions || [];
 const siteDiv = x => (x && region(x.regionId)?.division) || "";
@@ -251,7 +263,7 @@ let DB = null;
 function save() { try { recordHistory(); } catch (e) {} try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) { toast("Could not save – browser storage blocked"); } }
 function load() {
   try { const raw = localStorage.getItem(STORE_KEY); if (raw) { DB = JSON.parse(raw); migrate(); return; } } catch (e) {}
-  DB = freshData(true); save();
+  DB = freshData(!LIVE); save();
 }
 function migrate() {             /* bring older saved data up to the current model */
   DB.divisions = DB.divisions || [...DEFAULT_DIVISIONS];
@@ -803,7 +815,7 @@ function vSettings() {
   } else if (SET_TAB === "data") {
     body = `<div class="card" style="max-width:760px"><h3>Data</h3><p class="hint">Prototype: data is saved in this browser on this computer. Export a backup file any time.</p>
       <div class="toolbar"><button class="btn" data-act="export">⬇ Export backup</button><label class="btn" style="margin:0">⬆ Import backup<input type="file" accept=".json" data-act="import" class="hidden"></label><button class="btn" data-export-sites="all">⬇ All sites to Excel</button></div>
-      <div class="toolbar"><button class="btn" data-act="clear-progress">Start fresh: clear all progress</button><button class="btn bad" data-act="reset-demo">Reset demo workspace</button></div></div>`;
+      <div class="toolbar"><button class="btn" data-act="clear-progress">Start fresh: clear all progress</button>${LIVE ? "" : `<button class="btn bad" data-act="reset-demo">Reset demo workspace</button>`}</div></div>`;
   } else {
     body = `<div class="card"><table><tr><th>When</th><th>Who</th><th>What</th></tr>${DB.audit.slice(0, 200).map(a => `<tr><td class="nowrap small">${esc(a.at)}</td><td class="nowrap">${esc(a.who)}</td><td>${esc(a.what)}</td></tr>`).join("")}</table></div>`;
   }
@@ -1009,8 +1021,25 @@ const presNav = () => `<div class="pnav"><button data-pres="-1">◀</button><but
 function closePresent() { $("#present").classList.add("hidden"); if (document.fullscreenElement) document.exitFullscreen?.(); }
 
 /* ---------------------------------------------------------------- login */
+function needsSetup() { return !DB.users.some(u => u.role === "global" && u.active); }
+function renderSetup() {
+  const s = needsSetup();
+  $("#setup-form").classList.toggle("hidden", !s); $("#login-form").classList.toggle("hidden", s);
+  $("#login h1").textContent = s ? "Welcome" : "Sign in"; if (s) $("#su-company").value = DB.company || "";
+}
+function doSetup() {
+  const g = id => $(id).value.trim(), err = m => { $("#su-err").textContent = m; };
+  if (!needsSetup()) return renderSetup();
+  const name = g("#su-name"), email = g("#su-email").toLowerCase(), un = g("#su-user").toLowerCase(), pw = $("#su-pass").value;
+  if (!name) return err("Enter your full name."); if (!validEmail(email)) return err("Enter a valid email.");
+  if (!/^[a-z0-9._-]{3,}$/.test(un)) return err("Username: at least 3 letters/numbers (. _ - allowed).");
+  if (pw.length < 8) return err("Password: at least 8 characters."); if (pw !== $("#su-pass2").value) return err("Passwords do not match.");
+  if (g("#su-company")) DB.company = g("#su-company");
+  const salt = uid("s"), u = {id: uid("u"), name, email, phone: "", title: "Global CI Director", username: un, role: "global", regionId: "", regionIds: [], siteId: "", pillars: [], salt, pw: hashPw(pw, salt), active: true, mustChange: false};
+  DB.users.push(u); ME = u; sessionStorage.setItem("gps_me", u.id); log("Workspace set up — Director login created"); save(); renderSetup(); startApp();
+}
 function renderDemoAccounts() {
-  const box = $("#demo-accts");
+  const box = $("#demo-accts"); if ($("#setup-form")) renderSetup();
   if (!DB.settings.demo) { box.innerHTML = ""; return; }
   const demo = SEED.users.map(u => `<button data-demo-login="${esc(u.username)}" data-pw="${esc(u.password)}" title="${esc(u.username)} / ${esc(u.password)}">${esc(ROLE_LABEL[u.role])}${u.label ? " · " + esc(u.label) : ""}</button>`).join("");
   box.innerHTML = `<b>Demo logins</b> (password <code>demo123</code>) — click to sign in:<br>${demo}`;
@@ -1141,7 +1170,7 @@ document.addEventListener("click", e => {
   if (d.act === "clear-progress") { if (ME.role !== "global" || !confirm("Clear ALL progress for every site? Sites, users and items stay.")) return;
     DB.items.forEach(it => Object.assign(it, {status: "Not started", owner: "", due: "", notes: "", approval: "", approvedBy: "", approvedAt: "", comment: ""}));
     DB.settings.demo = false; log("Cleared all progress (start fresh)"); save(); return render(); }
-  if (d.act === "reset-demo") { if (ME.role !== "global" || !confirm("Reset the whole workspace to the demo data? Everything entered is lost.")) return;
+  if (d.act === "reset-demo") { if (LIVE || ME.role !== "global" || !confirm("Reset the whole workspace to the demo data? Everything entered is lost.")) return;
     DB = freshData(true); save(); return signOut(); }
 });
 document.addEventListener("change", e => {
@@ -1165,6 +1194,7 @@ document.addEventListener("keydown", e => {
   if (!$("#present").classList.contains("hidden")) { if (e.key === "Escape") closePresent(); if (e.key === "ArrowRight") { PRES.i = (PRES.i + 1) % PRES.slides.length; drawPresent(); } if (e.key === "ArrowLeft") { PRES.i = (PRES.i - 1 + PRES.slides.length) % PRES.slides.length; drawPresent(); } }
   else if (e.key === "Escape") closeModal();
 });
+$("#setup-form").addEventListener("submit", e => { e.preventDefault(); doSetup(); });
 $("#login-form").addEventListener("submit", e => { e.preventDefault(); signIn($("#lg-user").value, $("#lg-pass").value); });
 
 /* ---------------------------------------------------------------- boot */
