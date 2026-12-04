@@ -123,6 +123,17 @@ td.site{white-space:nowrap}
 .small{font-size:12px}
 .right{text-align:right}
 .nowrap{white-space:nowrap}
+.wx{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;white-space:nowrap}
+.wx .t{font-weight:800}
+.tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.geo-res button{display:block;width:100%;text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;margin-top:6px;cursor:pointer}
+.geo-res button:hover{background:var(--blue-soft)}
+.trend svg{width:100%;height:auto;display:block}
+.inline-input{display:flex;gap:8px}
+.split{grid-template-columns:minmax(0,360px) 1fr;align-items:start}
+@media (max-width:1100px){.split{grid-template-columns:1fr}}
+[data-tpl-text]{min-width:240px}
+.inline-input input{flex:1}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 /* present mode */
@@ -132,7 +143,7 @@ td.site{white-space:nowrap}
 #present .psub{color:#9FB3D1}
 #present .card{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);box-shadow:none;color:#fff}
 #present .gauge svg path:first-child{stroke:rgba(255,255,255,.14)}
-#present .gauge .pct{fill:#fff}#present .gauge .meta,#present .kpi .l,#present .kpi .s{color:#9FB3D1}
+#present .gauge .pct{fill:#fff}#present .wx{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2);color:#fff}#present .gauge .meta,#present .kpi .l,#present .kpi .s{color:#9FB3D1}
 #present .land path{fill:#2B4266;stroke:#1C2E4A}
 #present .map-wrap{background:transparent}
 #present .rbubble rect{fill:#0F1B2D;stroke:#3A557D}#present .rbubble text{fill:#fff}
@@ -190,7 +201,8 @@ td.site{white-space:nowrap}
 const SEED = /*__SEED__*/null;
 const WORLD = /*__WORLD__*/[];
 const STORE_KEY = "gps_scorecard_app_v1";
-const DIVISIONS = ["Dry Mix / Frozen", "Tortilla", "North America Bakery & PDC", "Europe"];
+const DEFAULT_DIVISIONS = ["Dry Mix / Frozen", "Tortilla", "North America Bakery & PDC", "Europe"];
+const divisions = () => DB.divisions || [];
 const STATUSES = ["Not started", "In progress", "Complete"];
 const ROLE_LABEL = {global: "Global CI Director", regional: "Regional Manager", ci: "CI Manager", lead: "Pillar Lead"};
 const MAP_W = 1000, MAP_H = 394.4, LAT_TOP = 84, LAT_BOT = -58;
@@ -235,15 +247,35 @@ const hashPw = (pw, salt) => sha256(utf8(salt + "::" + pw));
 
 /* ---------------------------------------------------------------- data store */
 let DB = null;
-function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) { toast("Could not save – browser storage blocked"); } }
+function save() { try { recordHistory(); } catch (e) {} try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) { toast("Could not save – browser storage blocked"); } }
 function load() {
-  try { const raw = localStorage.getItem(STORE_KEY); if (raw) { DB = JSON.parse(raw); return; } } catch (e) {}
+  try { const raw = localStorage.getItem(STORE_KEY); if (raw) { DB = JSON.parse(raw); migrate(); return; } } catch (e) {}
   DB = freshData(true); save();
+}
+function migrate() {             /* bring older saved data up to the current model */
+  DB.divisions = DB.divisions || [...DEFAULT_DIVISIONS];
+  DB.settings = Object.assign({approvalRequired: true, weather: true, hq: {name: "San Antonio, TX (HQ)", lat: 29.42, lon: -98.49}}, DB.settings || {});
+  DB.history = DB.history || [];
+  DB.items.forEach(it => { if (it.link === undefined) it.link = ""; });
+  DB.sites.forEach(x => { if (x.targetDate === undefined) x.targetDate = ""; });
+}
+function snapshotNow() {
+  const sites = {}, regions = {};
+  activeSites().forEach(x => sites[x.id] = siteStats(x.id).score);
+  DB.regions.forEach(r => regions[r.id] = regionStats(r.id).score);
+  const all = stats(DB.items.filter(it => site(it.siteId)?.active));
+  return {date: today(), company: all.score, regions, sites};
+}
+function recordHistory() {      /* one point per day (latest wins) for the trend charts */
+  if (!DB || !DB.history) return;
+  const snap = snapshotNow(), last = DB.history[DB.history.length - 1];
+  if (last && last.date === snap.date) DB.history[DB.history.length - 1] = snap; else DB.history.push(snap);
+  DB.history = DB.history.slice(-400);
 }
 function rng(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
 function itemsForSite(siteId, demoLevel = 0, seedNo = 1) {
   const r = rng(seedNo);
-  return SEED.template.map((t, i) => {
+  return ((DB && DB.template) || SEED.template).map((t, i) => {
     let status = "Not started", approval = "", by = "", at = "";
     if (demoLevel > 0) {
       const x = r();
@@ -251,18 +283,29 @@ function itemsForSite(siteId, demoLevel = 0, seedNo = 1) {
       else if (x < demoLevel * 0.55 + 0.25) status = "In progress";
     }
     const due = demoLevel > 0 && status !== "Complete" && r() < 0.35 ? "2026-1" + (r() < 0.5 ? "1" : "2") + "-" + String(1 + Math.floor(r() * 27)).padStart(2, "0") : "";
-    return {id: uid("it"), siteId, pillar: t.pillar, code: t.code, text: t.text, status, owner: "", due, notes: "",
+    return {id: uid("it"), siteId, pillar: t.pillar, code: t.code, text: t.text, status, owner: "", due, notes: "", link: "",
             approval, approvedBy: by, approvedAt: at, comment: "", custom: false};
   });
 }
 function freshData(withDemo) {
-  const d = {version: 1, company: SEED.company, settings: {approvalRequired: true, demo: withDemo},
-             pillars: SEED.pillars, template: SEED.template, regions: [], sites: [], users: [], items: [], audit: []};
+  const d = {version: 2, company: SEED.company, settings: {approvalRequired: true, demo: withDemo, weather: true, hq: {name: "San Antonio, TX (HQ)", lat: 29.42, lon: -98.49}},
+             divisions: [...DEFAULT_DIVISIONS], pillars: SEED.pillars.map(p => ({...p})), template: SEED.template.map(t => ({...t})),
+             regions: [], sites: [], users: [], items: [], audit: [], history: []};
   SEED.regions.forEach(r => d.regions.push({...r}));
-  SEED.sites.forEach((s, i) => { d.sites.push({...s, active: true});
+  SEED.sites.forEach((s, i) => { d.sites.push({targetDate: withDemo ? "2027-0" + (3 + (i % 6)) + "-30" : "", ...s, active: true});
     d.items.push(...itemsForSite(s.id, withDemo ? (s.demoLevel ?? 0.5) : 0, 7 + i * 31)); });
   SEED.users.forEach(u => { const salt = uid("s"); d.users.push({...u, salt, pw: hashPw(u.password, salt), active: true, mustChange: false}); delete d.users[d.users.length - 1].password; });
+  d.items.forEach(it => it.link = "");
   d.audit.push({at: nowStamp(), who: "system", what: "Workspace created" + (withDemo ? " with demo data" : "")});
+  if (withDemo) {                 /* demo trend: 10 weekly points growing to today's demo progress */
+    const prev = DB; DB = d; const now = snapshotNow(); DB = prev;
+    for (let w = 9; w >= 1; w--) {
+      const f = 0.3 + 0.7 * (9 - w) / 9, dt = new Date(Date.now() - w * 7 * 864e5).toISOString().slice(0, 10), sc = v => v == null ? null : v * f;
+      const sites = {}, regions = {}; Object.keys(now.sites).forEach(k => sites[k] = sc(now.sites[k])); Object.keys(now.regions).forEach(k => regions[k] = sc(now.regions[k]));
+      d.history.push({date: dt, company: sc(now.company), regions, sites});
+    }
+    d.history.push(now);
+  }
   return d;
 }
 const site = id => DB.sites.find(s => s.id === id);
@@ -372,6 +415,84 @@ function wireMap(root) {
   });
 }
 
+/* ---------------------------------------------------------------- live weather (Open-Meteo, no key; only coordinates are sent) */
+const WX = {};
+const WX_CODES = [[0, "☀️", "Clear"], [1, "🌤️", "Mostly clear"], [2, "⛅", "Partly cloudy"], [3, "☁️", "Cloudy"], [45, "🌫️", "Fog"], [48, "🌫️", "Fog"],
+  [51, "🌦️", "Drizzle"], [53, "🌦️", "Drizzle"], [55, "🌦️", "Drizzle"], [61, "🌧️", "Rain"], [63, "🌧️", "Rain"], [65, "🌧️", "Heavy rain"],
+  [66, "🌧️", "Freezing rain"], [67, "🌧️", "Freezing rain"], [71, "🌨️", "Snow"], [73, "🌨️", "Snow"], [75, "❄️", "Heavy snow"], [77, "🌨️", "Snow"],
+  [80, "🌦️", "Showers"], [81, "🌧️", "Showers"], [82, "⛈️", "Heavy showers"], [85, "🌨️", "Snow showers"], [86, "🌨️", "Snow showers"], [95, "⛈️", "Thunderstorm"], [96, "⛈️", "Thunderstorm"], [99, "⛈️", "Thunderstorm"]];
+const wxInfo = c => { const m = WX_CODES.find(x => x[0] === c) || WX_CODES.filter(x => x[0] <= c).pop() || [0, "🌡️", ""]; return {ico: m[1], txt: m[2]}; };
+function wxText(key, label) {
+  const w = WX[key]; if (!w) return `<span>⛅</span><span class="muted">${esc(label)}</span>`;
+  if (w.err) return `<span>🌡️</span><span class="muted">${esc(label)} · weather offline</span>`;
+  const i = wxInfo(w.code); return `<span>${i.ico}</span><span class="t">${Math.round(w.t)}°F</span><span>${esc(i.txt)}</span><span class="muted">· ${esc(label)}</span>`;
+}
+function wxChip(key, label, lat, lon) {
+  if (!DB.settings.weather || lat == null || lon == null || lat === "") return "";
+  setTimeout(() => loadWeather(key, label, +lat, +lon), 0);
+  return `<span class="wx" data-wx="${esc(key)}" title="Live weather">${wxText(key, label)}</span>`;
+}
+async function loadWeather(key, label, lat, lon) {
+  const w = WX[key]; if (w && (Date.now() - w.at < 30 * 60e3)) return paintWx(key, label);
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=temperature_2m,weather_code,wind_speed_10m&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto`;
+    const r = await fetch(url); if (!r.ok) throw 0; const j = await r.json();
+    WX[key] = {t: j.current.temperature_2m, code: j.current.weather_code, wind: j.current.wind_speed_10m, at: Date.now()};
+  } catch (e) { WX[key] = {err: true, at: Date.now() - 25 * 60e3}; }
+  paintWx(key, label);
+}
+const paintWx = (key, label) => document.querySelectorAll(`[data-wx="${key}"]`).forEach(el => el.innerHTML = wxText(key, label));
+const hqChip = () => wxChip("hq", DB.settings.hq?.name || "HQ", DB.settings.hq?.lat, DB.settings.hq?.lon);
+
+/* city search for site / HQ locations (Open-Meteo geocoding; only the typed name is sent) */
+async function geoSearch(q) {
+  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`);
+  if (!r.ok) throw 0; const j = await r.json(); return (j.results || []).map(x => ({name: x.name, admin: x.admin1 || "", country: x.country || "", lat: x.latitude, lon: x.longitude}));
+}
+async function runGeo(prefix) {
+  const q = $(`#modal-root [data-geo-q="${prefix}"], main [data-geo-q="${prefix}"]`)?.value.trim(); const box = $(`[data-geo-res="${prefix}"]`);
+  if (!q) return toast("Type a city name");
+  box.innerHTML = `<div class="muted small" style="margin-top:6px">Searching…</div>`;
+  try { const res = await geoSearch(q);
+    box.innerHTML = res.length ? res.map(x => `<button type="button" data-geo-pick="${prefix}" data-lat="${x.lat}" data-lon="${x.lon}" data-name="${esc(x.name + (x.admin ? ", " + x.admin : ""))}" data-country="${esc(x.country)}">📍 ${esc(x.name)}${x.admin ? ", " + esc(x.admin) : ""} · ${esc(x.country)}</button>`).join("") : `<div class="muted small" style="margin-top:6px">No match — click the map instead.</div>`;
+  } catch (e) { box.innerHTML = `<div class="muted small" style="margin-top:6px">Search needs internet — click the map or type latitude / longitude instead.</div>`; }
+}
+
+/* trend chart (SVG line) from the daily history */
+function trendChart(points, {height = 150, dark = false} = {}) {
+  const pts = points.filter(p => p.v != null);
+  if (pts.length < 2) return `<div class="empty small">The trend line appears after a few days of use.</div>`;
+  const W = 600, H = height, L = 34, R = 10, T = 10, B = 24;
+  const x = i => L + i * (W - L - R) / (pts.length - 1), y = v => T + (1 - v) * (H - T - B);
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join(" ");
+  const area = line + ` L${x(pts.length - 1).toFixed(1)} ${H - B} L${L} ${H - B} Z`;
+  const ink = dark ? "#9FB3D1" : "#98A2B3", last = pts[pts.length - 1];
+  const fmtD = d => new Date(d + "T00:00").toLocaleDateString(undefined, {month: "short", day: "numeric"});
+  return `<div class="trend"><svg viewBox="0 0 ${W} ${H}">
+    ${[0, .34, .67, 1].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${dark ? "rgba(255,255,255,.12)" : "#EEF0F3"}"/><text x="${L - 6}" y="${y(v) + 4}" font-size="10" text-anchor="end" fill="${ink}">${Math.round(v * 100)}%</text>`).join("")}
+    <path d="${area}" fill="${scoreColor(last.v)}" opacity=".12"/><path d="${line}" fill="none" stroke="${scoreColor(last.v)}" stroke-width="2.5" stroke-linejoin="round"/>
+    <circle cx="${x(pts.length - 1)}" cy="${y(last.v)}" r="4" fill="${scoreColor(last.v)}"/>
+    <text x="${L}" y="${H - 6}" font-size="10" fill="${ink}">${fmtD(pts[0].date)}</text><text x="${W - R}" y="${H - 6}" font-size="10" text-anchor="end" fill="${ink}">${fmtD(last.date)}</text>
+  </svg></div>`;
+}
+const historyOf = sel => (DB.history || []).map(h => ({date: h.date, v: sel(h)}));
+
+/* Excel export (CSV with BOM so Excel opens it with the right characters) */
+function exportCSV(name, rows) {
+  const cell = v => { let t = String(v ?? ""); if (/^[=+\-@]/.test(t)) t = "'" + t; return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  const blob = new Blob(["\ufeff" + rows.map(r => r.map(cell).join(",")).join("\r\n")], {type: "text/csv;charset=utf-8"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${name}-${today()}.csv`; a.click(); toast("Excel file downloaded");
+}
+function exportSites(sites, name) {
+  exportCSV(name, [["Site #", "Location", "Region", "Division", "Plant manager", "Score", "Complete", "Items", "Awaiting approval", "Overdue", "Status", "Bronze target"],
+    ...sites.map(x => { const t = siteStats(x.id); return [x.number, x.name, region(x.regionId)?.name || "", x.division || "", x.manager || "", t.score == null ? "" : Math.round(t.score * 100) + "%", t.done, t.n, t.pend, t.over, t.status, x.targetDate || ""]; })]);
+}
+function exportItems(sid) {
+  const x = site(sid);
+  exportCSV(`items-${x.number}`, [["Item", "Pillar", "Action item", "Status", "Approval", "Owner", "Target date", "Notes / evidence", "Evidence link"],
+    ...siteItems(sid).map(it => [it.code, it.pillar, it.text, it.status, it.approval, it.owner, it.due, it.notes, it.link])]);
+}
+
 /* ---------------------------------------------------------------- navigation */
 let VIEW = {name: "", arg: null};
 function navItems() {
@@ -402,7 +523,7 @@ function render() {
 }
 function header(title, sub = "", right = "") {
   return `<div class="top"><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="spacer"></div>
-    ${DB.settings.demo ? `<span class="demo-banner">Demo data</span>` : ""}${right}</div>`;
+    ${hqChip()}${DB.settings.demo ? `<span class="demo-banner">Demo data</span>` : ""}${right}</div>`;
 }
 
 /* ---------------------------------------------------------------- views: global */
@@ -412,7 +533,7 @@ function vOverview() {
   const ids = new Set(sites.map(s => s.id)); const st = stats(DB.items.filter(it => ids.has(it.siteId)));
   const bronze = sites.filter(s => { const x = siteStats(s.id); return x.n && x.done === x.n; }).length;
   const regs = DB.regions.filter(r => sites.some(s => s.regionId === r.id));
-  const chips = ["All", ...DIVISIONS].map(d => `<button class="chip ${DIV_FILTER === d ? "on" : ""}" data-div="${esc(d)}">${esc(d)}</button>`).join("");
+  const chips = ["All", ...divisions()].map(d => `<button class="chip ${DIV_FILTER === d ? "on" : ""}" data-div="${esc(d)}">${esc(d)}</button>`).join("");
   const league = sites.map(s => ({s, x: siteStats(s.id)})).sort((a, b) => (b.x.score ?? -1) - (a.x.score ?? -1));
   return header("Global overview", `${esc(DB.company)} · GPS Bronze level readiness · ${new Date().toLocaleDateString(undefined, {month: "long", day: "numeric", year: "numeric"})}`,
       `<button class="btn" data-present="1">🖥️ Present</button>`) +
@@ -431,8 +552,9 @@ function vOverview() {
     <div class="grid g4">${regs.map(r => regionCard(r, sites)).join("") || `<div class="card empty">No regions with sites for this division.</div>`}</div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><h3>By division</h3>${divisionTable()}</div>
-      <div class="card"><h3>Site ranking</h3>${siteTable(league.map(x => x.s), true)}</div>
-    </div>`;
+      <div class="card"><div class="toolbar" style="margin:0 0 6px"><h3 style="margin:0">Site ranking</h3><div class="spacer" style="flex:1"></div><button class="btn sm" data-export-sites="overview">⬇ Excel</button></div>${siteTable(league.map(x => x.s), true)}</div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3>Company readiness over time</h3>${trendChart(historyOf(h => h.company))}</div>`;
 }
 function kpi(v, l, color = "") { return `<div class="kpi"><span class="v" style="${color ? "color:" + color : ""}">${v}</span><span class="l">${l}</span></div>`; }
 function regionCard(r, within) {
@@ -440,7 +562,7 @@ function regionCard(r, within) {
   return `<div class="card click gcard" data-open-region="${r.id}">${gauge(st.score, {size: 190, label: esc(r.name), meta: `${ss.length} sites · ${st.done}/${st.n} complete`, done: st.n && st.done === st.n})}${pill(st.status)}</div>`;
 }
 function divisionTable() {
-  const rows = DIVISIONS.map(d => { const ss = activeSites().filter(s => s.division === d); const ids = new Set(ss.map(s => s.id)); return {d, ss, st: stats(DB.items.filter(it => ids.has(it.siteId)))}; });
+  const rows = divisions().map(d => { const ss = activeSites().filter(s => s.division === d); const ids = new Set(ss.map(s => s.id)); return {d, ss, st: stats(DB.items.filter(it => ids.has(it.siteId)))}; });
   const un = activeSites().filter(s => !s.division);
   return `<table><tr><th>Division</th><th>Sites</th><th>Score</th><th></th><th>Status</th></tr>${rows.map(({d, ss, st}) =>
     `<tr class="row" data-div="${esc(d)}"><td><b>${esc(d)}</b></td><td>${ss.length}</td><td>${fmtPct(st.score)}</td><td style="width:30%">${bar(st.score)}</td><td>${ss.length ? pill(st.status) : pill("No sites")}</td></tr>`).join("")}
@@ -454,8 +576,9 @@ function siteTable(sites, withRegion) {
       <td style="color:${x.over ? "var(--red)" : "inherit"}">${x.over}</td><td>${pill(x.status)}</td></tr>`; }).join("")}</table>`;
 }
 function vRegions() {
-  return header("Regions", "Overall result per region — open one for its plants") +
-    `<div class="grid g4">${DB.regions.map(r => regionCard(r, activeSites())).join("")}</div>`;
+  return header("Regions", "Overall result per region — open one for its plants", ME.role === "global" ? `<button class="btn primary" data-region-edit="new">＋ Add region</button>` : "") +
+    `<div class="grid g4">${DB.regions.map(r => regionCard(r, activeSites())).join("")}</div>
+    ${ME.role === "global" ? `<div class="section-title">Manage regions</div><div class="card"><table><tr><th>Region</th><th>Sites</th><th>Regional manager(s)</th><th></th></tr>${DB.regions.map(r => `<tr><td><b>${esc(r.name)}</b></td><td>${DB.sites.filter(x => x.regionId === r.id).length}</td><td>${esc(DB.users.filter(u => u.role === "regional" && u.regionId === r.id && u.active).map(u => u.name).join(", ") || "—")}</td><td class="right nowrap"><button class="btn sm" data-region-edit="${r.id}">✏️ Edit</button> <button class="btn sm bad" data-del-region="${r.id}">Delete</button></td></tr>`).join("")}</table></div>` : ""}`;
 }
 
 /* ---------------------------------------------------------------- views: region */
@@ -473,7 +596,8 @@ function vRegion(rid) {
     <div class="section-title">Plant overall</div>
     <div class="grid g5">${ss.map(s => { const x = siteStats(s.id);
       return `<div class="card click gcard" data-open-site="${s.id}">${gauge(x.score, {size: 180, label: esc(s.number + " · " + s.name), meta: `${x.done} of ${x.n} complete${s.manager ? " · " + esc(s.manager) : ""}`, done: x.n && x.done === x.n})}${pill(x.status)}</div>`; }).join("") || `<div class="card empty">No plants in this region yet — add them on the Sites page.</div>`}</div>
-    <div class="card" style="margin-top:16px"><h3>By plant</h3>${siteTable(ss, false)}</div>`;
+    <div class="grid g2" style="margin-top:16px"><div class="card"><div class="toolbar" style="margin:0 0 6px"><h3 style="margin:0">By plant</h3><div style="flex:1"></div><button class="btn sm" data-export-sites="${rid}">⬇ Excel</button></div>${siteTable(ss, false)}</div>
+      <div class="card"><h3>Region readiness over time</h3>${trendChart(historyOf(h => h.regions ? h.regions[rid] : null))}</div></div>`;
 }
 
 /* ---------------------------------------------------------------- views: plant */
@@ -491,15 +615,18 @@ function vPlant(arg) {
   const sel = vs.length > 1 ? `<select data-site-pick>${vs.map(x => `<option value="${x.id}" ${x.id === s.id ? "selected" : ""}>${esc(x.number + " · " + x.name)}</option>`).join("")}</select>` : "";
   const pillars = DB.pillars.map(p => { const x = stats(items.filter(it => it.pillar === p.code)); const mine = ME.role === "lead" && (ME.pillars || []).includes(p.code);
     return `<div class="card click gcard" data-open-pillar="${p.code}" style="${mine ? "outline:2px solid var(--blue)" : ""}">${gauge(x.score, {size: 170, label: esc(p.code), meta: `${esc(p.name || "")}<br>${x.done} of ${x.n} complete${x.pend ? ` · ${x.pend} awaiting` : ""}`, done: x.n && x.done === x.n})}${pill(x.status)}</div>`; }).join("");
-  return header(`${esc(s.number)} · ${esc(s.name)} — Plant scorecard`, `${esc(region(s.regionId)?.name || "")}${s.division ? " · " + esc(s.division) : ""}${s.manager ? " · Plant manager: " + esc(s.manager) : ""}`,
-      sel + (canEditItems(s) ? `<button class="btn primary" data-go-items="${s.id}">📋 Action items</button>` : "")) +
+  const days = s.targetDate ? Math.ceil((new Date(s.targetDate + "T00:00") - new Date(today() + "T00:00")) / 864e5) : null;
+  const target = s.targetDate ? ` · <b>Bronze target ${new Date(s.targetDate + "T00:00").toLocaleDateString(undefined, {month: "short", day: "numeric", year: "numeric"})}</b> <span style="color:${days < 0 ? "var(--red)" : days < 45 ? "#A06A00" : "var(--green)"}">(${days < 0 ? Math.abs(days) + " days late" : days + " days left"})</span>` : "";
+  return header(`${esc(s.number)} · ${esc(s.name)} — Plant scorecard`, `${esc(region(s.regionId)?.name || "")}${s.division ? " · " + esc(s.division) : ""}${s.manager ? " · Plant manager: " + esc(s.manager) : ""}${target}`,
+      wxChip("site_" + s.id, s.name, s.lat, s.lon) + sel + (canEditItems(s) ? `<button class="btn primary" data-go-items="${s.id}">📋 Action items</button>` : "")) +
     `<div class="grid" style="grid-template-columns:320px 1fr">
       <div class="card gcard">${gauge(st.score, {size: 260, big: true, label: "Plant readiness", meta: `${st.done} of ${st.n} items complete`, done: st.n && st.done === st.n})}${pill(st.status)}</div>
       <div class="grid g3">${kpiCard(st.done + " / " + st.n, "Complete", "approved items")}${kpiCard(st.prog, "In progress", "")}${kpiCard(st.pend, "Awaiting approval", "pillar lead sign-off", st.pend ? "var(--amber)" : "")}
         ${kpiCard(st.over, "Overdue", "past target date", st.over ? "var(--red)" : "")}${kpiCard(DB.pillars.filter(p => { const x = stats(items.filter(it => it.pillar === p.code)); return x.n && x.done === x.n; }).length + " / 9", "Pillars at Bronze", "")}
         ${kpiCard(items.filter(it => it.approval === "Rejected").length, "Sent back", "rejected by a lead")}</div></div>
     <div class="section-title">Pillars — click one to see its items</div>
-    <div class="grid g5">${pillars}</div>`;
+    <div class="grid g5">${pillars}</div>
+    <div class="card" style="margin-top:16px"><h3>Plant readiness over time</h3>${trendChart(historyOf(h => h.sites ? h.sites[s.id] : null))}</div>`;
 }
 function kpiCard(v, l, s, color = "") { return `<div class="card kpi"><span class="l">${l}</span><span class="v" style="${color ? "color:" + color : ""}">${v}</span><span class="s">${s}</span></div>`; }
 
@@ -517,13 +644,13 @@ function vItems(arg) {
   const vs = visibleSites();
   const sel = vs.length > 1 ? `<select data-site-pick-items>${vs.map(x => `<option value="${x.id}" ${x.id === s.id ? "selected" : ""}>${esc(x.number + " · " + x.name)}</option>`).join("")}</select>` : "";
   return header(`${esc(s.number)} · ${esc(s.name)} — Action items`, "Click an item to update it. Mark it Complete and its pillar lead is asked to approve.",
-      sel + (canEditItems(s) ? `<button class="btn primary" data-add-item="${s.id}">＋ Add task</button>` : "")) +
+      sel + `<button class="btn" data-export-items="${s.id}">⬇ Excel</button>` + (canEditItems(s) ? `<button class="btn primary" data-add-item="${s.id}">＋ Add task</button>` : "")) +
     `<div class="card"><div class="toolbar">
       <select data-f="pillar"><option>All</option>${DB.pillars.map(p => `<option ${f.pillar === p.code ? "selected" : ""}>${p.code}</option>`).join("")}</select>
       <select data-f="status">${["All", ...STATUSES, "Awaiting approval", "Overdue"].map(x => `<option ${f.status === x ? "selected" : ""}>${x}</option>`).join("")}</select>
       <input type="text" data-f="q" placeholder="Search…" value="${esc(f.q)}"></div>
       ${items.length ? `<table><tr><th>Item</th><th>Action item</th><th>Status</th><th>Approval</th><th>Owner</th><th>Target</th></tr>${items.map(it => `
-        <tr class="row" data-item="${it.id}"><td class="nowrap"><b>${esc(it.code)}</b></td><td>${esc(it.text)}${it.notes ? `<div class="muted small">${esc(it.notes)}</div>` : ""}${it.approval === "Rejected" && it.comment ? `<div class="small" style="color:var(--red)">Sent back: ${esc(it.comment)}</div>` : ""}</td>
+        <tr class="row" data-item="${it.id}"><td class="nowrap"><b>${esc(it.code)}</b></td><td>${esc(it.text)}${it.link ? ` <span title="Evidence link">🔗</span>` : ""}${it.notes ? `<div class="muted small">${esc(it.notes)}</div>` : ""}${it.approval === "Rejected" && it.comment ? `<div class="small" style="color:var(--red)">Sent back: ${esc(it.comment)}</div>` : ""}</td>
         <td class="nowrap">${statusTag(it)}</td><td class="nowrap">${approvalTag(it)}</td><td>${esc(it.owner)}</td>
         <td class="nowrap" style="${isOverdue(it) ? "color:var(--red);font-weight:700" : ""}">${esc(it.due)}${isOverdue(it) ? " · overdue" : ""}</td></tr>`).join("")}</table>` : `<div class="empty">No items match.</div>`}</div>`;
 }
@@ -536,7 +663,7 @@ function vApprovals() {
   const recent = DB.items.filter(it => it.approval === "Approved" && canApprove(it)).sort((a, b) => (b.approvedAt || "").localeCompare(a.approvedAt || "")).slice(0, 8);
   return header(ME.role === "lead" ? "My approvals" : "Approvals", ME.role === "lead" ? `Completed items for your pillars (${esc((ME.pillars || []).join(", "))}) waiting for your sign-off` : "Completed items waiting for pillar-lead sign-off") +
     `<div class="card">${q.length ? `<table><tr><th>Site</th><th>Item</th><th>Action item & evidence</th><th>Owner</th><th></th></tr>${q.map(it => { const s = site(it.siteId);
-      return `<tr><td class="nowrap">${esc(s.number)} · ${esc(s.name)}</td><td class="nowrap"><b>${esc(it.code)}</b></td><td>${esc(it.text)}<div class="muted small">${esc(it.notes || "No evidence note")}</div></td><td>${esc(it.owner)}</td>
+      return `<tr><td class="nowrap">${esc(s.number)} · ${esc(s.name)}</td><td class="nowrap"><b>${esc(it.code)}</b></td><td>${esc(it.text)}<div class="muted small">${esc(it.notes || "No evidence note")}${it.link ? ` · <a href="${esc(it.link)}" target="_blank" rel="noopener">🔗 evidence</a>` : ""}</div></td><td>${esc(it.owner)}</td>
       <td class="nowrap right"><button class="btn sm good" data-approve="${it.id}">✓ Approve</button> <button class="btn sm bad" data-reject="${it.id}">Send back</button></td></tr>`; }).join("")}</table>`
       : `<div class="empty">🎉 Nothing waiting for approval.</div>`}</div>
     ${recent.length ? `<div class="section-title">Recently approved</div><div class="card"><table><tr><th>Site</th><th>Item</th><th>Action item</th><th>Approved by</th><th>Date</th></tr>${recent.map(it => `<tr><td>${esc(site(it.siteId).number)}</td><td><b>${esc(it.code)}</b></td><td>${esc(it.text)}</td><td>${esc(it.approvedBy)}</td><td class="nowrap">${esc(it.approvedAt)}</td></tr>`).join("")}</table></div>` : ""}`;
@@ -548,8 +675,7 @@ function vSites() {
   return header("Sites", ME.role === "global" ? "All sites in every region" : `Sites in ${esc(region(ME.regionId)?.name || "your region")}`, `<button class="btn primary" data-site-edit="new">＋ Add site</button>`) +
     `<div class="card"><table><tr><th>Site #</th><th>Location</th><th>Region</th><th>Division</th><th>Plant manager</th><th>Users</th><th>Score</th><th>Active</th></tr>${list.map(s => { const x = siteStats(s.id);
       return `<tr class="row" data-site-edit="${s.id}"><td><b>${esc(s.number)}</b></td><td>${esc(s.name)}</td><td>${esc(region(s.regionId)?.name || "")}</td><td>${esc(s.division || "—")}</td><td>${esc(s.manager || "")}</td>
-      <td>${DB.users.filter(u => u.siteId === s.id && u.active).length}</td><td>${fmtPct(x.score)}</td><td>${s.active ? "Yes" : `<span class="muted">No</span>`}</td></tr>`; }).join("")}</table></div>
-    ${ME.role === "global" ? `<div class="section-title">Regions</div><div class="card"><div class="toolbar"><button class="btn" data-region-edit="new">＋ Add region</button></div><table><tr><th>Region</th><th>Sites</th><th>Regional manager(s)</th><th></th></tr>${DB.regions.map(r => `<tr><td><b>${esc(r.name)}</b></td><td>${regionSites(r.id).length}</td><td>${esc(DB.users.filter(u => u.role === "regional" && u.regionId === r.id && u.active).map(u => u.name).join(", ") || "—")}</td><td class="right"><button class="btn sm" data-region-edit="${r.id}">Rename</button></td></tr>`).join("")}</table></div>` : ""}`;
+      <td>${DB.users.filter(u => u.siteId === s.id && u.active).length}</td><td>${fmtPct(x.score)}</td><td>${s.active ? "Yes" : `<span class="muted">No</span>`}</td></tr>`; }).join("")}</table></div>`;
 }
 function vUsers() {
   const list = DB.users.filter(u => ME.role === "global" || canManageUser(u) || u.id === ME.id);
@@ -558,16 +684,45 @@ function vUsers() {
       return `<tr class="row" data-user-edit="${u.id}"><td><b>${esc(u.name)}</b></td><td>${esc(u.username)}</td><td>${ROLE_LABEL[u.role]}</td><td>${esc(u.role === "global" ? "All regions" : u.role === "regional" ? (r?.name || "") : s ? s.number + " · " + s.name : "")}</td>
       <td>${esc(u.role === "lead" ? (u.pillars || []).join(", ") : "")}</td><td>${u.active ? "Yes" : `<span class="muted">No</span>`}</td></tr>`; }).join("")}</table></div>`;
 }
+let SET_TAB = "general";
 function vSettings() {
-  return header("Settings", "Company-wide rules, data and activity") +
-    `<div class="grid g2"><div class="card"><h3>Scoring rule</h3>
+  const tabs = [["general", "General"], ["divisions", "Divisions"], ["pillars", "Pillars & Bronze items"], ["data", "Data & backup"], ["activity", "Activity log"]];
+  const bar = `<div class="tabs">${tabs.map(([k, l]) => `<button class="chip ${SET_TAB === k ? "on" : ""}" data-set-tab="${k}">${l}</button>`).join("")}</div>`;
+  let body = "";
+  if (SET_TAB === "general") {
+    const hq = DB.settings.hq || {};
+    body = `<div class="grid g2"><div class="card"><h3>Company</h3><label>Company name</label><input type="text" data-company value="${esc(DB.company)}">
+      <h3 style="margin-top:18px">Scoring rule</h3>
       <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" data-setting="approvalRequired" ${DB.settings.approvalRequired ? "checked" : ""}> An item counts as complete only after pillar-lead approval</label>
-      <p class="hint">Score = (Complete + 0.5 × In progress) ÷ items. When approval is required, a completed item waiting for approval counts as in progress.</p>
-      <label>Company name</label><input type="text" data-company value="${esc(DB.company)}"></div>
-     <div class="card"><h3>Data</h3><p class="hint">Prototype: data is saved in this browser on this computer. Export a backup file any time.</p>
-      <div class="toolbar"><button class="btn" data-act="export">⬇ Export backup</button><label class="btn" style="margin:0">⬆ Import backup<input type="file" accept=".json" data-act="import" class="hidden"></label></div>
-      <div class="toolbar"><button class="btn" data-act="clear-progress">Start fresh: clear all progress</button><button class="btn bad" data-act="reset-demo">Reset demo workspace</button></div></div></div>
-    <div class="section-title">Activity log</div><div class="card"><table><tr><th>When</th><th>Who</th><th>What</th></tr>${DB.audit.slice(0, 60).map(a => `<tr><td class="nowrap small">${esc(a.at)}</td><td class="nowrap">${esc(a.who)}</td><td>${esc(a.what)}</td></tr>`).join("")}</table></div>`;
+      <p class="hint">Score = (Complete + 0.5 × In progress) ÷ items. When approval is required, a completed item waiting for approval counts as in progress.</p></div>
+      <div class="card"><h3>Corporate location & weather</h3>
+      <label>Corporate location name</label><input type="text" data-hq="name" value="${esc(hq.name || "")}">
+      <label>Find it (city name)</label><div class="inline-input"><input type="text" data-geo-q="hq" placeholder="e.g. San Antonio, Texas"><button class="btn" data-geo="hq">Search</button></div><div class="geo-res" data-geo-res="hq"></div>
+      <div class="two"><div><label>Latitude</label><input type="number" step="0.01" data-hq="lat" value="${esc(hq.lat ?? "")}"></div><div><label>Longitude</label><input type="number" step="0.01" data-hq="lon" value="${esc(hq.lon ?? "")}"></div></div>
+      <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink);margin-top:14px"><input type="checkbox" data-setting="weather" ${DB.settings.weather ? "checked" : ""}> Show live weather (HQ on every dashboard, each plant on its scorecard)</label>
+      <p class="hint">Weather and city search need internet and send only coordinates or the typed city name to Open-Meteo (free, no account). Untick to switch off.</p>
+      <button class="btn primary" data-save-hq="1">Save corporate location</button></div></div>`;
+  } else if (SET_TAB === "divisions") {
+    body = `<div class="card" style="max-width:760px"><h3>Divisions</h3><p class="hint">Used to group sites on the Global overview. Renaming updates every site; deleting clears it from its sites.</p>
+      <table><tr><th>Division</th><th>Sites</th><th></th></tr>${divisions().map((d, i) => `<tr><td><input type="text" data-div-name="${i}" value="${esc(d)}"></td><td>${DB.sites.filter(x => x.division === d).length}</td>
+      <td class="right nowrap"><button class="btn sm" data-div-save="${i}">Save</button> <button class="btn sm bad" data-div-del="${i}">Delete</button></td></tr>`).join("")}</table>
+      <label>New division</label><div class="inline-input"><input type="text" data-div-new placeholder="e.g. Latin America Bakery"><button class="btn primary" data-div-add="1">＋ Add division</button></div></div>`;
+  } else if (SET_TAB === "pillars") {
+    body = `<div class="grid split">
+      <div class="card"><h3>Pillars</h3><p class="hint">Codes are fixed; names show on every dashboard.</p><table>${DB.pillars.map((p, i) => `<tr><td class="nowrap"><b>${esc(p.code)}</b></td><td><input type="text" data-pillar-name="${i}" value="${esc(p.name)}" placeholder="Pillar name"></td></tr>`).join("")}</table>
+        <button class="btn primary" data-save-pillars="1" style="margin-top:12px">Save pillar names</button></div>
+      <div class="card"><h3>Bronze items (template for every site)</h3><p class="hint">Add an item → it is added to every site. Edit → the text changes at every site. Delete → removed from sites where it was not started (kept as a site task elsewhere).</p>
+        <table><tr><th>Item</th><th>Action item</th><th></th></tr>${DB.template.map((t, i) => `<tr><td class="nowrap"><b>${esc(t.code)}</b></td><td><input type="text" data-tpl-text="${i}" value="${esc(t.text)}"></td>
+        <td class="right nowrap"><button class="btn sm" data-tpl-save="${i}">Save</button> <button class="btn sm bad" data-tpl-del="${i}">Delete</button></td></tr>`).join("")}</table>
+        <label>Add a Bronze item for every site</label><div class="inline-input"><select data-tpl-pillar style="max-width:110px">${DB.pillars.map(p => `<option>${esc(p.code)}</option>`).join("")}</select><input type="text" data-tpl-new placeholder="New action item"><button class="btn primary" data-tpl-add="1">＋ Add</button></div></div></div>`;
+  } else if (SET_TAB === "data") {
+    body = `<div class="card" style="max-width:760px"><h3>Data</h3><p class="hint">Prototype: data is saved in this browser on this computer. Export a backup file any time.</p>
+      <div class="toolbar"><button class="btn" data-act="export">⬇ Export backup</button><label class="btn" style="margin:0">⬆ Import backup<input type="file" accept=".json" data-act="import" class="hidden"></label><button class="btn" data-export-sites="all">⬇ All sites to Excel</button></div>
+      <div class="toolbar"><button class="btn" data-act="clear-progress">Start fresh: clear all progress</button><button class="btn bad" data-act="reset-demo">Reset demo workspace</button></div></div>`;
+  } else {
+    body = `<div class="card"><table><tr><th>When</th><th>Who</th><th>What</th></tr>${DB.audit.slice(0, 200).map(a => `<tr><td class="nowrap small">${esc(a.at)}</td><td class="nowrap">${esc(a.who)}</td><td>${esc(a.what)}</td></tr>`).join("")}</table></div>`;
+  }
+  return header("Settings", "Company-wide setup, rules and data") + bar + body;
 }
 
 /* ---------------------------------------------------------------- modals */
@@ -586,7 +741,8 @@ function itemModal(id, siteId) {
      <div><label>Status</label><select data-m="status" ${dis}>${STATUSES.map(x => `<option ${x === it.status ? "selected" : ""}>${x}</option>`).join("")}</select></div>
      <div><label>Owner</label><input type="text" data-m="owner" value="${esc(it.owner)}" ${dis}></div>
      <div><label>Target date</label><input type="date" data-m="due" value="${esc(it.due)}" ${dis}></div></div>
-     <label>Notes / evidence</label><textarea rows="3" data-m="notes" ${dis} placeholder="What was done, where the evidence is">${esc(it.notes)}</textarea>
+     <label>Notes / evidence</label><textarea rows="3" data-m="notes" ${dis} placeholder="What was done">${esc(it.notes)}</textarea>
+     <label>Evidence link (SharePoint / Teams)</label><div class="inline-input"><input type="text" data-m="link" value="${esc(it.link || "")}" ${dis} placeholder="https://…">${it.link ? `<a class="btn sm" href="${esc(it.link)}" target="_blank" rel="noopener">Open</a>` : ""}</div>
      ${id ? `<p class="small muted" style="margin-top:12px">Approval: ${approvalTag(it)} ${it.approvedBy ? `by ${esc(it.approvedBy)} on ${esc(it.approvedAt)}` : ""}${it.comment ? `<br>Comment: ${esc(it.comment)}` : ""}</p>` : ""}`,
     `${id && canApprove(it) && it.status === "Complete" && it.approval === "Pending" ? `<button class="btn good" data-approve="${it.id}">✓ Approve</button><button class="btn bad" data-reject="${it.id}">Send back</button>` : ""}
      ${id && edit && it.custom ? `<button class="btn bad" data-del-item="${it.id}">Delete</button>` : ""}
@@ -598,12 +754,12 @@ function saveItem(id, siteId) {
   if (!id) {
     const text = v("text").trim(); if (!text) return toast("Type the action item");
     const pillar = v("pillar"); const n = DB.items.filter(it => it.siteId === siteId && it.pillar === pillar).length + 1;
-    const it = {id: uid("it"), siteId, pillar, code: `${pillar}-${n}`, text, status: v("status"), owner: v("owner"), due: v("due"), notes: v("notes"), approval: "", approvedBy: "", approvedAt: "", comment: "", custom: true};
+    const it = {id: uid("it"), siteId, pillar, code: `${pillar}-${n}`, text, status: v("status"), owner: v("owner"), due: v("due"), notes: v("notes"), link: v("link").trim(), approval: "", approvedBy: "", approvedAt: "", comment: "", custom: true};
     if (it.status === "Complete") it.approval = "Pending";
     DB.items.push(it); log(`Added task ${it.code} at ${s.number}`);
   } else {
     const it = DB.items.find(x => x.id === id); const was = it.status;
-    it.status = v("status"); it.owner = v("owner"); it.due = v("due"); it.notes = v("notes");
+    it.status = v("status"); it.owner = v("owner"); it.due = v("due"); it.notes = v("notes"); it.link = v("link").trim();
     if (it.status === "Complete" && was !== "Complete") { it.approval = "Pending"; it.comment = ""; }
     if (it.status !== "Complete" && was === "Complete") { it.approval = ""; it.approvedBy = ""; it.approvedAt = ""; }
     log(`Updated ${it.code} at ${s.number}: ${was} → ${it.status}`);
@@ -617,23 +773,33 @@ function decide(id, ok) {
     `<button class="btn" data-close>Cancel</button><button class="btn bad" data-confirm-reject="${id}">Send back</button>`);
 }
 function siteModal(id) {
-  const s = id === "new" ? {number: "", name: "", country: "", regionId: ME.role === "regional" ? ME.regionId : DB.regions[0]?.id, division: "", manager: "", lat: "", lon: "", active: true} : site(id);
+  const s = id === "new" ? {number: "", name: "", country: "", regionId: ME.role === "regional" ? ME.regionId : DB.regions[0]?.id, division: "", manager: "", lat: "", lon: "", targetDate: "", active: true} : site(id);
   if (id !== "new" && !canManageSite(s)) return toast("Not allowed");
   modal(id === "new" ? "Add site" : `Edit ${esc(s.number)}`,
     `<div class="two"><div><label>Site #</label><input type="text" data-s="number" value="${esc(s.number)}"></div><div><label>Location (city, state)</label><input type="text" data-s="name" value="${esc(s.name)}"></div>
      <div><label>Country</label><input type="text" data-s="country" value="${esc(s.country)}"></div><div><label>Plant manager</label><input type="text" data-s="manager" value="${esc(s.manager)}"></div>
      <div><label>Region</label><select data-s="regionId" ${ME.role === "regional" ? "disabled" : ""}>${DB.regions.map(r => `<option value="${r.id}" ${r.id === s.regionId ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
-     <div><label>Division</label><select data-s="division"><option value="">— choose —</option>${DIVISIONS.map(d => `<option ${d === s.division ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></div>
-     <div><label>Latitude</label><input type="number" step="0.01" data-s="lat" value="${esc(s.lat)}"></div><div><label>Longitude</label><input type="number" step="0.01" data-s="lon" value="${esc(s.lon)}"></div></div>
-     <label>Map position — click the map to place the site</label>${worldMap(s.lat !== "" && s.lat != null ? [{...s, id: "tmp"}] : [], {bubbles: false, pick: true})}
+     <div><label>Division</label><select data-s="division"><option value="">— choose —</option>${divisions().map(d => `<option ${d === s.division ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></div>
+     <div><label>Bronze target date</label><input type="date" data-s="targetDate" value="${esc(s.targetDate || "")}"></div><div></div></div>
+     <label>Find the location (city name)</label><div class="inline-input"><input type="text" data-geo-q="site" placeholder="e.g. Duncanville, Texas" value=""><button type="button" class="btn" data-geo="site">Search</button></div><div class="geo-res" data-geo-res="site"></div>
+     <div class="two"><div><label>Latitude</label><input type="number" step="0.01" data-s="lat" value="${esc(s.lat ?? "")}"></div><div><label>Longitude</label><input type="number" step="0.01" data-s="lon" value="${esc(s.lon ?? "")}"></div></div>
+     <label>Map position — pick a search result or click the map</label>${worldMap(s.lat !== "" && s.lat != null ? [{...s, id: "tmp"}] : [], {bubbles: false, pick: true})}
      ${id !== "new" ? `<label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" data-s="active" ${s.active ? "checked" : ""}> Site active (inactive sites leave every total)</label>` : `<p class="hint">A new site starts with the ${DB.template.length} Bronze items ready to work on.</p>`}`,
-    `<button class="btn" data-close>Cancel</button><button class="btn primary" data-save-site="${id}">Save</button>`);
+    `${id !== "new" ? `<button class="btn bad" data-del-site="${id}" style="margin-right:auto">Delete site</button>` : ""}<button class="btn" data-close>Cancel</button><button class="btn primary" data-save-site="${id}">Save</button>`);
+}
+function deleteSite(id) {
+  const x = site(id); if (!x || !canManageSite(x)) return toast("Not allowed");
+  const n = DB.users.filter(u => u.siteId === id && u.active).length;
+  if (!confirm(`Delete site ${x.number} · ${x.name} and its ${siteItems(id).length} items?${n ? `\n${n} login(s) for this site will be switched off.` : ""}\nTip: un-tick "Site active" instead if you only want to hide it.`)) return;
+  DB.items = DB.items.filter(it => it.siteId !== id); DB.sites = DB.sites.filter(z => z.id !== id);
+  DB.users.forEach(u => { if (u.siteId === id) { u.active = false; u.siteId = ""; } });
+  log(`Deleted site ${x.number} · ${x.name}`); save(); closeModal(); render(); toast("Site deleted");
 }
 function saveSite(id) {
   const v = k => $(`#modal-root [data-s="${k}"]`);
   const rec = {number: v("number").value.trim(), name: v("name").value.trim(), country: v("country").value.trim(), manager: v("manager").value.trim(),
                regionId: ME.role === "regional" ? ME.regionId : v("regionId").value, division: v("division").value,
-               lat: v("lat").value === "" ? null : +v("lat").value, lon: v("lon").value === "" ? null : +v("lon").value};
+               lat: v("lat").value === "" ? null : +v("lat").value, lon: v("lon").value === "" ? null : +v("lon").value, targetDate: v("targetDate").value};
   if (!rec.number || !rec.name) return toast("Site # and location are required");
   if (DB.sites.some(s => s.number === rec.number && s.id !== id)) return toast("That site # already exists");
   if (!canManageSite({regionId: rec.regionId})) return toast("Not allowed");
@@ -661,7 +827,7 @@ function userModal(id) {
      <div class="two"><div><label>${id === "new" ? "Temporary password" : "New password (leave blank to keep)"}</label><input type="text" data-u="pw" placeholder="${id === "new" ? "at least 6 characters" : ""}"></div>
      ${id !== "new" ? `<div><label>&nbsp;</label><label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" data-u="active" ${u.active ? "checked" : ""}> Login active</label></div>` : ""}</div>
      <p class="hint">The person is asked to choose their own password at first sign-in.</p>`,
-    `<button class="btn" data-close>Cancel</button><button class="btn primary" data-save-user="${id}">Save</button>`);
+    `${id !== "new" && u.id !== ME.id ? `<button class="btn bad" data-del-user="${id}" style="margin-right:auto">Delete login</button>` : ""}<button class="btn" data-close>Cancel</button><button class="btn primary" data-save-user="${id}">Save</button>`);
   const sync = () => { const r = $('#modal-root [data-u="role"]').value; $("#modal-root").querySelectorAll("[data-show]").forEach(el => el.classList.toggle("hidden", !el.dataset.show.split(" ").includes(r))); };
   $('#modal-root [data-u="role"]').addEventListener("change", sync); sync();
 }
@@ -742,7 +908,7 @@ function signOut() { log("Signed out"); save(); ME = null; sessionStorage.remove
 
 /* ---------------------------------------------------------------- events */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-nav],[data-present],[data-pres],[data-act],[data-open-region],[data-open-site],[data-open-pillar],[data-go-items],[data-add-item],[data-item],[data-save-item],[data-approve],[data-reject],[data-confirm-reject],[data-del-item],[data-site-edit],[data-save-site],[data-region-edit],[data-save-region],[data-user-edit],[data-save-user],[data-save-pw],[data-close],[data-close-bg],[data-div],[data-demo-login],.pin,.rbubble,.map-wrap[data-pick]");
+  const t = e.target.closest("[data-nav],[data-present],[data-pres],[data-act],[data-open-region],[data-open-site],[data-open-pillar],[data-go-items],[data-add-item],[data-item],[data-save-item],[data-approve],[data-reject],[data-confirm-reject],[data-del-item],[data-site-edit],[data-save-site],[data-region-edit],[data-save-region],[data-user-edit],[data-save-user],[data-save-pw],[data-close],[data-close-bg],[data-div],[data-demo-login],[data-set-tab],[data-geo],[data-geo-pick],[data-del-site],[data-del-region],[data-del-user],[data-save-hq],[data-div-add],[data-div-save],[data-div-del],[data-save-pillars],[data-tpl-add],[data-tpl-save],[data-tpl-del],[data-export-sites],[data-export-items],.pin,.rbubble,.map-wrap[data-pick]");
   if (!t) return;
   const d = t.dataset;
   if (d.closeBg !== undefined && e.target !== t) return;
@@ -772,6 +938,46 @@ document.addEventListener("click", e => {
     log(`Sent back ${it.code} at ${site(it.siteId).number}: ${reason}`); save(); closeModal(); render(); return toast("Sent back to the CI manager"); }
   if (d.delItem) { const it = DB.items.find(x => x.id === d.delItem); if (!it.custom || !canEditItems(site(it.siteId))) return;
     if (!confirm("Delete this task?")) return; DB.items = DB.items.filter(x => x.id !== it.id); log(`Deleted task ${it.code}`); save(); closeModal(); return render(); }
+  if (d.setTab) { SET_TAB = d.setTab; return render(); }
+  if (d.geo) return runGeo(d.geo);
+  if (d.geoPick) { const pre = d.geoPick;
+    if (pre === "site") { $('#modal-root [data-s="lat"]').value = (+d.lat).toFixed(2); $('#modal-root [data-s="lon"]').value = (+d.lon).toFixed(2);
+      const nm = $('#modal-root [data-s="name"]'); if (!nm.value.trim()) nm.value = d.name; const co = $('#modal-root [data-s="country"]'); if (!co.value.trim()) co.value = d.country;
+      const svg = $("#modal-root .map-wrap svg"); const [x, y] = proj(+d.lat, +d.lon); svg.querySelectorAll(".pin").forEach(p => p.remove());
+      svg.insertAdjacentHTML("beforeend", `<g class="pin"><circle class="dot" cx="${x}" cy="${y}" r="5" fill="var(--blue)"/></g>`); }
+    else { $('[data-hq="lat"]').value = (+d.lat).toFixed(2); $('[data-hq="lon"]').value = (+d.lon).toFixed(2); $('[data-hq="name"]').value = d.name; }
+    $(`[data-geo-res="${pre}"]`).innerHTML = `<div class="small" style="margin-top:6px;color:var(--green)">✓ ${esc(d.name)} selected</div>`; return; }
+  if (d.delSite) return deleteSite(d.delSite);
+  if (d.delRegion) { if (ME.role !== "global") return; const r = region(d.delRegion); const n = DB.sites.filter(x => x.regionId === r.id).length;
+    if (n) return toast(`Move or delete the ${n} site(s) in ${r.name} first`);
+    if (!confirm(`Delete region ${r.name}?`)) return; DB.regions = DB.regions.filter(x => x.id !== r.id);
+    DB.users.forEach(u => { if (u.role === "regional" && u.regionId === r.id) u.active = false; }); log(`Deleted region ${r.name}`); save(); return render(); }
+  if (d.delUser) { const u = DB.users.find(x => x.id === d.delUser); if (!u || u.id === ME.id || !canManageUser(u)) return toast("Not allowed");
+    if (!confirm(`Delete the login for ${u.name}?`)) return; DB.users = DB.users.filter(x => x.id !== u.id); log(`Deleted login ${u.username}`); save(); closeModal(); return render(); }
+  if (d.saveHq && ME.role === "global") { const g = k => $(`[data-hq="${k}"]`).value;
+    DB.settings.hq = {name: g("name").trim() || "HQ", lat: g("lat") === "" ? null : +g("lat"), lon: g("lon") === "" ? null : +g("lon")}; delete WX.hq; log(`Corporate location set to ${DB.settings.hq.name}`); save(); render(); return toast("Corporate location saved"); }
+  if (d.divAdd && ME.role === "global") { const v = $("[data-div-new]").value.trim(); if (!v) return toast("Type a division name");
+    if (divisions().includes(v)) return toast("Already exists"); DB.divisions.push(v); log(`Added division ${v}`); save(); return render(); }
+  if (d.divSave !== undefined && d.divSave !== "" && ME.role === "global") { const i = +d.divSave, old = DB.divisions[i], v = $(`[data-div-name="${i}"]`).value.trim();
+    if (!v) return toast("Name required"); DB.divisions[i] = v; DB.sites.forEach(x => { if (x.division === old) x.division = v; }); if (DIV_FILTER === old) DIV_FILTER = v;
+    log(`Renamed division ${old} → ${v}`); save(); render(); return toast("Division saved"); }
+  if (d.divDel !== undefined && d.divDel !== "" && ME.role === "global") { const i = +d.divDel, old = DB.divisions[i]; const n = DB.sites.filter(x => x.division === old).length;
+    if (!confirm(`Delete division ${old}?${n ? ` It is cleared from ${n} site(s).` : ""}`)) return;
+    DB.divisions.splice(i, 1); DB.sites.forEach(x => { if (x.division === old) x.division = ""; }); if (DIV_FILTER === old) DIV_FILTER = "All"; log(`Deleted division ${old}`); save(); return render(); }
+  if (d.savePillars && ME.role === "global") { DB.pillars.forEach((p, i) => p.name = $(`[data-pillar-name="${i}"]`).value.trim()); log("Updated pillar names"); save(); render(); return toast("Pillar names saved"); }
+  if (d.tplAdd && ME.role === "global") { const text = $("[data-tpl-new]").value.trim(), pillar = $("[data-tpl-pillar]").value; if (!text) return toast("Type the action item");
+    const nums = DB.template.filter(t => t.pillar === pillar).map(t => +String(t.code).split("-").pop() || 0); const code = `${pillar}-${Math.max(0, ...nums) + 1}`;
+    DB.template.push({pillar, code, text});
+    DB.sites.forEach(x => DB.items.push({id: uid("it"), siteId: x.id, pillar, code, text, status: "Not started", owner: "", due: "", notes: "", link: "", approval: "", approvedBy: "", approvedAt: "", comment: "", custom: false}));
+    log(`Added Bronze item ${code} to every site`); save(); render(); return toast(`${code} added to ${DB.sites.length} sites`); }
+  if (d.tplSave !== undefined && d.tplSave !== "" && ME.role === "global") { const t = DB.template[+d.tplSave], v = $(`[data-tpl-text="${d.tplSave}"]`).value.trim(); if (!v) return toast("Text required");
+    DB.items.forEach(it => { if (it.code === t.code && !it.custom) it.text = v; }); t.text = v; log(`Edited Bronze item ${t.code}`); save(); render(); return toast("Updated at every site"); }
+  if (d.tplDel !== undefined && d.tplDel !== "" && ME.role === "global") { const t = DB.template[+d.tplDel];
+    if (!confirm(`Delete Bronze item ${t.code}? It is removed from sites where it was not started and kept as a site task elsewhere.`)) return;
+    DB.items = DB.items.filter(it => !(it.code === t.code && !it.custom && it.status === "Not started" && !it.notes));
+    DB.items.forEach(it => { if (it.code === t.code && !it.custom) it.custom = true; }); DB.template.splice(+d.tplDel, 1); log(`Deleted Bronze item ${t.code}`); save(); return render(); }
+  if (d.exportSites) { const k = d.exportSites; return k === "overview" || k === "all" ? exportSites(activeSites().filter(x => k === "all" || DIV_FILTER === "All" || x.division === DIV_FILTER), "sites") : exportSites(regionSites(k), "region-" + (region(k)?.name || "")); }
+  if (d.exportItems) return exportItems(d.exportItems);
   if (d.siteEdit) return siteModal(d.siteEdit);
   if (d.saveSite) return saveSite(d.saveSite);
   if (d.regionEdit) return regionModal(d.regionEdit);
@@ -809,6 +1015,7 @@ document.addEventListener("change", e => {
 });
 document.addEventListener("input", e => { if (e.target.matches('[data-f="q"]')) { ITEM_FILTER.q = e.target.value; clearTimeout(window._q); window._q = setTimeout(() => { go("items", VIEW.arg); const i = $('[data-f="q"]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); } });
 document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.matches("[data-geo-q]")) { e.preventDefault(); return runGeo(e.target.dataset.geoQ); }
   if (!$("#present").classList.contains("hidden")) { if (e.key === "Escape") closePresent(); if (e.key === "ArrowRight") { PRES.i = (PRES.i + 1) % PRES.slides.length; drawPresent(); } if (e.key === "ArrowLeft") { PRES.i = (PRES.i - 1 + PRES.slides.length) % PRES.slides.length; drawPresent(); } }
   else if (e.key === "Escape") closeModal();
 });

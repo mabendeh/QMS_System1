@@ -18,6 +18,11 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('dialog', d => d.accept());
+  let wxCalls = 0, geoCalls = 0;
+  await page.route('https://api.open-meteo.com/**', r => { wxCalls++; r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: JSON.stringify({ current: { temperature_2m: 78.4, weather_code: 1, wind_speed_10m: 7 } }) }); });
+  await page.route('https://geocoding-api.open-meteo.com/**', r => { geoCalls++; r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
+    body: JSON.stringify({ results: [{ name: 'Monterrey', admin1: 'Nuevo León', country: 'Mexico', latitude: 25.67, longitude: -100.31 }] }) }); });
   await page.goto(APP);
   const shot = n => page.screenshot({ path: path.join(SHOTS, n + '.png'), fullPage: true });
   const login = async (u, p = 'demo123') => {
@@ -145,6 +150,77 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   await page.setViewportSize({ width: 820, height: 1000 }); await page.click('[data-nav="overview"]').catch(() => {}); await page.waitForTimeout(800);
   await shot('11_tablet_width');
   check('No JavaScript errors', errors.length === 0, errors.join(' | '));
+  // ================= v2 features: add / modify / delete, weather, search, trends, export
+  await login('director');
+  await page.waitForTimeout(600);
+  check('HQ weather shows on the dashboard (live, mocked)', (await page.locator('[data-wx="hq"]').first().innerText()).includes('78°F') && wxCalls > 0);
+  check('Company trend chart shown', await page.locator('main .trend svg path').count() >= 2);
+  // divisions
+  await page.click('[data-nav="settings"]'); await page.click('[data-set-tab="divisions"]');
+  await page.fill('[data-div-new]', 'Latin America'); await page.click('[data-div-add="1"]');
+  check('Director adds a division', await page.evaluate(() => DB.divisions.includes('Latin America')));
+  await page.evaluate(() => { site('s1100').division = 'Tortilla'; save(); }); await page.click('[data-set-tab="divisions"]');
+  const ti = await page.evaluate(() => DB.divisions.indexOf('Tortilla'));
+  await page.fill(`[data-div-name="${ti}"]`, 'Tortilla & Flatbread'); await page.click(`[data-div-save="${ti}"]`);
+  check('Director renames a division -> sites follow', await page.evaluate(() => site('s1100').division === 'Tortilla & Flatbread'));
+  const li = await page.evaluate(() => DB.divisions.indexOf('Latin America')); await page.click(`[data-div-del="${li}"]`);
+  check('Director deletes a division', await page.evaluate(() => !DB.divisions.includes('Latin America')));
+  // pillars & Bronze items
+  await page.click('[data-set-tab="pillars"]');
+  const imi = await page.evaluate(() => DB.pillars.findIndex(p => p.code === 'IM'));
+  await page.fill(`[data-pillar-name="${imi}"]`, 'Idea Management'); await page.click('[data-save-pillars="1"]');
+  check('Director names a pillar (IM)', await page.evaluate(() => DB.pillars.find(p => p.code === 'IM').name === 'Idea Management'));
+  await page.selectOption('[data-tpl-pillar]', 'EHS'); await page.fill('[data-tpl-new]', 'Monthly safety walk with plant manager'); await page.click('[data-tpl-add="1"]');
+  check('New Bronze item added to every site (33 items each)', await page.evaluate(() => DB.sites.every(x => siteItems(x.id).length >= 33) && DB.template.some(t => t.code === 'EHS-3')));
+  const tpi = await page.evaluate(() => DB.template.findIndex(t => t.code === 'EHS-3'));
+  await page.fill(`[data-tpl-text="${tpi}"]`, 'Monthly safety walk'); await page.click(`[data-tpl-save="${tpi}"]`);
+  check('Editing a Bronze item updates it at every site', await page.evaluate(() => DB.items.filter(i => i.code === 'EHS-3').every(i => i.text === 'Monthly safety walk')));
+  await page.click(`[data-tpl-del="${tpi}"]`);
+  check('Deleting a Bronze item removes it where not started', await page.evaluate(() => !DB.template.some(t => t.code === 'EHS-3') && !DB.items.some(i => i.code === 'EHS-3' && i.status === 'Not started')));
+  // corporate location via search
+  await page.click('[data-set-tab="general"]'); await page.fill('[data-geo-q="hq"]', 'Monterrey'); await page.click('[data-geo="hq"]'); await page.waitForTimeout(300);
+  await page.click('[data-geo-pick="hq"]'); await page.click('[data-save-hq="1"]');
+  check('Corporate location set by city search', await page.evaluate(() => Math.abs(DB.settings.hq.lat - 25.67) < 0.01 && DB.settings.hq.name.includes('Monterrey')) && geoCalls > 0);
+  // regions
+  await page.click('[data-nav="regions"]'); await page.click('[data-region-edit="new"]'); await page.fill('[data-r="name"]', 'Latin America'); await page.click('[data-save-region="new"]');
+  const newReg = await page.evaluate(() => DB.regions.find(r => r.name === 'Latin America')?.id);
+  check('Director adds a region', !!newReg);
+  await page.click(`[data-region-edit="${newReg}"]`); await page.fill('[data-r="name"]', 'LATAM'); await page.click(`[data-save-region="${newReg}"]`);
+  check('Director renames a region', await page.evaluate(id => region(id).name === 'LATAM', newReg));
+  await page.click('[data-del-region="reg_na"]');
+  check('Region with sites cannot be deleted (must move sites first)', await page.evaluate(() => !!region('reg_na')));
+  await page.click(`[data-del-region="${newReg}"]`);
+  check('Empty region deleted', await page.evaluate(id => !region(id), newReg));
+  // export
+  await page.click('[data-nav="overview"]');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export-sites="overview"]')]);
+  check('Export to Excel downloads a CSV', dl.suggestedFilename().endsWith('.csv'));
+  // regional: add plant by city search, then delete it; delete a login
+  await login('rm.na');
+  await page.click('[data-nav="sites"]'); await page.click('[data-site-edit="new"]');
+  await page.fill('[data-s="number"]', '5600'); await page.fill('[data-geo-q="site"]', 'Monterrey'); await page.click('[data-geo="site"]'); await page.waitForTimeout(300);
+  await page.click('[data-geo-pick="site"]'); await page.fill('[data-s="targetDate"]', '2027-06-30'); await page.click('[data-save-site="new"]');
+  const s56 = await page.evaluate(() => DB.sites.find(x => x.number === '5600'));
+  check('Regional adds plant via city search: location + map position filled', s56 && s56.name.includes('Monterrey') && Math.abs(s56.lat - 25.67) < 0.01 && s56.targetDate === '2027-06-30');
+  await page.evaluate(id => go('plant', id), s56.id); await page.waitForTimeout(500);
+  check('Plant page shows plant weather and Bronze target countdown', (await page.locator(`[data-wx="site_${s56.id}"]`).count()) === 1 && (await page.locator('main .sub').first().innerText()).includes('Bronze target'));
+  await page.click('[data-nav="sites"]'); await page.click(`[data-site-edit="${s56.id}"]`); await page.click(`[data-del-site="${s56.id}"]`);
+  check('Regional deletes a plant (and its items)', await page.evaluate(id => !site(id) && !DB.items.some(i => i.siteId === id), s56.id));
+  await page.click('[data-nav="users"]'); const uid45 = await page.evaluate(() => DB.users.find(u => u.username === 'lead.4500').id);
+  await page.click(`[data-user-edit="${uid45}"]`); await page.click(`[data-del-user="${uid45}"]`);
+  check('Regional deletes a login in their region', await page.evaluate(() => !DB.users.some(u => u.username === 'lead.4500')));
+  check('Regional cannot delete Europe sites', await page.evaluate(() => !canManageSite(site('sEX1'))));
+  // CI manager: evidence link
+  await login('ci.1200'); await page.click('[data-nav="items"]'); await page.locator('tr.row').first().click();
+  await page.fill('[data-m="link"]', 'https://sharepoint.example/evidence/am1'); await page.click('[data-save-item]');
+  check('CI manager saves an evidence link on an item', await page.evaluate(() => DB.items.some(i => i.siteId === 's1200' && i.link.includes('sharepoint'))));
+  check('Item list shows the evidence link icon', (await page.locator('tr.row').first().innerText()).includes('🔗'));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login('director'); await page.waitForTimeout(1200); await shot('12_global_v2');
+  await page.click('[data-nav="settings"]'); await page.click('[data-set-tab="pillars"]'); await shot('13_settings_pillars');
+  await page.evaluate(() => go('plant', 's1200')); await page.waitForTimeout(1200); await shot('14_plant_v2');
+  check('No JavaScript errors (v2)', errors.length === 0, errors.join(' | '));
+
   console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
   await browser.close();
 })();
