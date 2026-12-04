@@ -257,8 +257,9 @@ function migrate() {             /* bring older saved data up to the current mod
   DB.divisions = DB.divisions || [...DEFAULT_DIVISIONS];
   DB.settings = Object.assign({approvalRequired: true, weather: true, hq: {name: "San Antonio, TX (HQ)", lat: 29.42, lon: -98.49}}, DB.settings || {});
   DB.history = DB.history || [];
+  if (!DB.continents) { DB.continents = []; DB.regions.forEach(r => { const c = {id: uid("con"), name: r.name, notes: ""}; DB.continents.push(c); r.continentId = c.id; }); }
   DB.items.forEach(it => { if (it.link === undefined) it.link = ""; });
-  DB.users.forEach(u => { if (u.email === undefined) { u.email = ""; u.phone = ""; u.title = ""; } });
+  DB.users.forEach(u => { if (u.email === undefined) { u.email = ""; u.phone = ""; u.title = ""; } if (u.role === "regional" && !u.regionIds) u.regionIds = u.regionId ? [u.regionId] : []; });
   DB.sites.forEach(x => { if (x.targetDate === undefined) x.targetDate = ""; });
   DB.regions.forEach(r => { if (r.division === undefined) { const c = {}; DB.sites.filter(x => x.regionId === r.id && x.division).forEach(x => c[x.division] = (c[x.division] || 0) + 1);
     r.division = Object.keys(c).sort((a, b) => c[b] - c[a])[0] || ""; r.area = r.area || ""; r.notes = r.notes || ""; } });
@@ -267,8 +268,9 @@ function snapshotNow() {
   const sites = {}, regions = {};
   activeSites().forEach(x => sites[x.id] = siteStats(x.id).score);
   DB.regions.forEach(r => regions[r.id] = regionStats(r.id).score);
+  const continents = {}; (DB.continents || []).forEach(c => continents[c.id] = continentStats(c.id).score);
   const all = stats(DB.items.filter(it => site(it.siteId)?.active));
-  return {date: today(), company: all.score, regions, sites};
+  return {date: today(), company: all.score, continents, regions, sites};
 }
 function recordHistory() {      /* one point per day (latest wins) for the trend charts */
   if (!DB || !DB.history) return;
@@ -294,19 +296,20 @@ function itemsForSite(siteId, demoLevel = 0, seedNo = 1) {
 function freshData(withDemo) {
   const d = {version: 2, company: SEED.company, settings: {approvalRequired: true, demo: withDemo, weather: true, hq: {name: "San Antonio, TX (HQ)", lat: 29.42, lon: -98.49}},
              divisions: [...DEFAULT_DIVISIONS], pillars: SEED.pillars.map(p => ({...p})), template: SEED.template.map(t => ({...t})),
-             regions: [], sites: [], users: [], items: [], audit: [], history: []};
+             continents: (SEED.continents || []).map(c => ({...c})), regions: [], sites: [], users: [], items: [], audit: [], history: []};
   SEED.regions.forEach(r => d.regions.push({...r}));
   SEED.sites.forEach((s, i) => { d.sites.push({targetDate: withDemo ? "2027-0" + (3 + (i % 6)) + "-30" : "", ...s, active: true});
     d.items.push(...itemsForSite(s.id, withDemo ? (s.demoLevel ?? 0.5) : 0, 7 + i * 31)); });
-  SEED.users.forEach(u => { const salt = uid("s"); d.users.push({...u, salt, pw: hashPw(u.password, salt), active: true, mustChange: false}); delete d.users[d.users.length - 1].password; });
+  SEED.users.forEach(u => { const salt = uid("s"); d.users.push({...u, regionIds: u.role === "regional" && u.regionId ? [u.regionId] : [], salt, pw: hashPw(u.password, salt), active: true, mustChange: false}); delete d.users[d.users.length - 1].password; });
   d.items.forEach(it => it.link = "");
   d.audit.push({at: nowStamp(), who: "system", what: "Workspace created" + (withDemo ? " with demo data" : "")});
   if (withDemo) {                 /* demo trend: 10 weekly points growing to today's demo progress */
     const prev = DB; DB = d; const now = snapshotNow(); DB = prev;
     for (let w = 9; w >= 1; w--) {
       const f = 0.3 + 0.7 * (9 - w) / 9, dt = new Date(Date.now() - w * 7 * 864e5).toISOString().slice(0, 10), sc = v => v == null ? null : v * f;
-      const sites = {}, regions = {}; Object.keys(now.sites).forEach(k => sites[k] = sc(now.sites[k])); Object.keys(now.regions).forEach(k => regions[k] = sc(now.regions[k]));
-      d.history.push({date: dt, company: sc(now.company), regions, sites});
+      const sites = {}, regions = {}, continents = {}; Object.keys(now.sites).forEach(k => sites[k] = sc(now.sites[k])); Object.keys(now.regions).forEach(k => regions[k] = sc(now.regions[k]));
+      Object.keys(now.continents).forEach(k => continents[k] = sc(now.continents[k]));
+      d.history.push({date: dt, company: sc(now.company), continents, regions, sites});
     }
     d.history.push(now);
   }
@@ -314,6 +317,11 @@ function freshData(withDemo) {
 }
 const site = id => DB.sites.find(s => s.id === id);
 const region = id => DB.regions.find(r => r.id === id);
+const continent = id => (DB.continents || []).find(c => c.id === id);
+const regionLabel = r => r ? `${r.name}${continent(r.continentId) ? " · " + continent(r.continentId).name : ""}` : "";
+const regionOptions = (sel, list = DB.regions) => (DB.continents || []).map(c => { const rs = list.filter(r => r.continentId === c.id);
+  return rs.length ? `<optgroup label="${esc(c.name)}">${rs.map(r => `<option value="${r.id}" ${r.id === sel ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</optgroup>` : ""; }).join("") +
+  list.filter(r => !continent(r.continentId)).map(r => `<option value="${r.id}" ${r.id === sel ? "selected" : ""}>${esc(r.name)}</option>`).join("");
 function log(what) { DB.audit.unshift({at: nowStamp(), who: ME ? ME.name : "system", what}); DB.audit = DB.audit.slice(0, 500); }
 
 /* ---------------------------------------------------------------- scoring */
@@ -342,6 +350,8 @@ const siteItems = sid => DB.items.filter(it => it.siteId === sid);
 const activeSites = () => DB.sites.filter(s => s.active);
 const regionSites = rid => activeSites().filter(s => s.regionId === rid);
 const siteStats = sid => stats(siteItems(sid));
+const continentSites = cid => activeSites().filter(s => region(s.regionId)?.continentId === cid);
+const continentStats = cid => { const ids = new Set(continentSites(cid).map(s => s.id)); return stats(DB.items.filter(it => ids.has(it.siteId))); };
 const regionStats = rid => { const ids = new Set(regionSites(rid).map(s => s.id)); return stats(DB.items.filter(it => ids.has(it.siteId))); };
 
 const validEmail = e => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
@@ -349,7 +359,7 @@ function uniqueUsername(base) { base = base.toLowerCase().replace(/[^a-z0-9._-]/
 function tempPassword() { const c = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; const a = new Uint32Array(10);
   (window.crypto || {}).getRandomValues ? crypto.getRandomValues(a) : a.forEach((_, i) => a[i] = Math.random() * 1e9); return [...a].map(x => c[x % c.length]).join(""); }
 function welcomeModal(u, pw) {
-  const where = u.siteId ? `${site(u.siteId)?.number} · ${site(u.siteId)?.name}` : (region(u.regionId)?.name || "all regions");
+  const where = u.siteId ? `${site(u.siteId)?.number} · ${site(u.siteId)?.name}` : (userRegions(u).map(id => region(id)?.name).filter(Boolean).join(", ") || "all regions");
   const body = `Hello ${u.name},\n\nYour ${ROLE_LABEL[u.role]} login for the ${DB.company} GPS Scorecard (${where}) is ready.\n\nUsername: ${u.username}\nTemporary password: ${pw}\n\nOpen the GPS Scorecard app and sign in; you will be asked to choose your own password.\n\nThank you`;
   const mail = `mailto:${encodeURIComponent(u.email || "")}?subject=${encodeURIComponent("Your GPS Scorecard login")}&body=${encodeURIComponent(body)}`;
   modal("✅ Login created", `<p style="margin-top:12px">Share these details with <b>${esc(u.name)}</b>${u.email ? ` (${esc(u.email)})` : ""}. The temporary password is shown only now.</p>
@@ -361,15 +371,18 @@ function welcomeModal(u, pw) {
 
 /* ---------------------------------------------------------------- permissions (enforced on every action) */
 let ME = null;
-function canSeeSite(s) { if (!ME || !s) return false; return ME.role === "global" || (ME.role === "regional" && s.regionId === ME.regionId) || ((ME.role === "ci" || ME.role === "lead") && s.id === ME.siteId); }
+const userRegions = u => u ? (u.regionIds && u.regionIds.length ? u.regionIds : (u.regionId ? [u.regionId] : [])) : [];
+const myRegions = () => userRegions(ME);
+const inMyRegions = rid => myRegions().includes(rid);
+function canSeeSite(s) { if (!ME || !s) return false; return ME.role === "global" || (ME.role === "regional" && inMyRegions(s.regionId)) || ((ME.role === "ci" || ME.role === "lead") && s.id === ME.siteId); }
 function canEditItems(s) { return canSeeSite(s) && ME.role !== "lead"; }
 function canApprove(it) { const s = site(it.siteId); if (!canSeeSite(s)) return false;
   return ME.role === "global" || ME.role === "regional" || (ME.role === "lead" && (ME.pillars || []).includes(it.pillar)); }
-function canManageSite(s) { return ME.role === "global" || (ME.role === "regional" && s && s.regionId === ME.regionId); }
+function canManageSite(s) { return ME.role === "global" || (ME.role === "regional" && s && inMyRegions(s.regionId)); }
 function canManageUser(u) { if (ME.role === "global") return true;
   if (ME.role !== "regional") return false;
   if (!["ci", "lead"].includes(u.role)) return false;
-  const s = site(u.siteId); return s && s.regionId === ME.regionId; }
+  const s = site(u.siteId); return s && inMyRegions(s.regionId); }
 function visibleSites() { return activeSites().filter(canSeeSite); }
 function approvalsQueue() { return DB.items.filter(it => it.status === "Complete" && it.approval === "Pending" && canApprove(it) && site(it.siteId)?.active); }
 
@@ -393,7 +406,7 @@ const bar = (v, done) => `<div class="bar"><i style="width:${Math.round((v || 0)
 /* ---------------------------------------------------------------- world map */
 const proj = (lat, lon) => [(lon + 180) / 360 * MAP_W, (LAT_TOP - lat) / (LAT_TOP - LAT_BOT) * MAP_H];
 const unproj = (x, y) => [LAT_TOP - y / MAP_H * (LAT_TOP - LAT_BOT), x / MAP_W * 360 - 180];
-function worldMap(sites, {bubbles = true, pick = false, height = null, fit = false} = {}) {
+function worldMap(sites, {bubbles = true, pick = false, height = null, fit = false, by = "continent"} = {}) {
   /* optional zoom to the sites (region pages) */
   let vb = [0, 0, MAP_W, MAP_H], k = 1;
   const pts = sites.filter(s => s.lat != null && s.lon != null && s.lat !== "").map(s => proj(+s.lat, +s.lon));
@@ -412,13 +425,15 @@ function worldMap(sites, {bubbles = true, pick = false, height = null, fit = fal
       <circle class="dot" cx="${x}" cy="${y}" r="${4.6 * k}" fill="${scoreColor(st.score, st.done === st.n && st.n)}"/></g>`; }).join("");
   let bub = "";
   if (bubbles) {
-    const rids = [...new Set(sites.map(s => s.regionId))];
-    bub = rids.map(rid => {
-      const rs = sites.filter(s => s.regionId === rid && s.lat != null); if (!rs.length) return "";
+    const keyOf = s => by === "continent" ? region(s.regionId)?.continentId : s.regionId;
+    const keys = [...new Set(sites.map(keyOf))].filter(Boolean);
+    bub = keys.map(key => {
+      const rs = sites.filter(s => keyOf(s) === key && s.lat != null); if (!rs.length) return "";
       const lat = rs.reduce((a, s) => a + +s.lat, 0) / rs.length, lon = rs.reduce((a, s) => a + +s.lon, 0) / rs.length;
-      const [x, y] = proj(lat, lon); const st = regionStats(rid); const name = region(rid)?.name || "Region";
-      const w = Math.max(96, name.length * 6.4 + 54);
-      return `<g class="rbubble" data-region="${rid}" transform="translate(${x - w / 2},${y - 58})">
+      const [x, y] = proj(lat, lon); const st = by === "continent" ? continentStats(key) : regionStats(key);
+      const name = (by === "continent" ? continent(key)?.name : region(key)?.name) || "";
+      const w = Math.max(96, name.length * 6.4 + 54), kk = fit ? Math.max(0.35, k) : 1;
+      return `<g class="rbubble" ${by === "continent" ? `data-continent="${key}"` : `data-region="${key}"`} transform="translate(${x - w * kk / 2},${y - 58 * kk}) scale(${kk})">
         <rect width="${w}" height="30" rx="15"/><circle cx="16" cy="15" r="6" fill="${scoreColor(st.score, false)}"/>
         <text x="28" y="19.5" font-size="12" font-weight="700" fill="var(--ink)">${esc(name)} · ${fmtPct(st.score)}</text></g>`; }).join("");
   }
@@ -517,7 +532,7 @@ let VIEW = {name: "", arg: null};
 function navItems() {
   const q = approvalsQueue().length, b = q ? `<span class="badge">${q}</span>` : "";
   const m = {
-    global: [["overview", "🌐", "Global overview"], ["regions", "🗺️", "Regions"], ["plant", "🏭", "Plant scorecard"], ["approvals", "✅", "Approvals" + b], ["sites", "📍", "Sites"], ["users", "👥", "Users & logins"], ["settings", "⚙️", "Settings"]],
+    global: [["overview", "🌐", "Global overview"], ["continent", "🌎", "Continents"], ["regions", "🗺️", "Continents & regions"], ["plant", "🏭", "Plant scorecard"], ["approvals", "✅", "Approvals" + b], ["sites", "📍", "Sites"], ["users", "👥", "Users & logins"], ["settings", "⚙️", "Settings"]],
     regional: [["region", "🗺️", "My region"], ["plant", "🏭", "Plant scorecard"], ["approvals", "✅", "Approvals" + b], ["sites", "📍", "Sites"], ["users", "👥", "Users & logins"]],
     ci: [["plant", "🏭", "My plant"], ["items", "📋", "Action items"]],
     lead: [["approvals", "✅", "My approvals" + b], ["plant", "🏭", "Plant scorecard"]],
@@ -527,8 +542,8 @@ function navItems() {
 function renderNav() {
   $("#nav").innerHTML = navItems().map(([k, ico, label]) => `<button data-nav="${k}" class="${VIEW.name === k ? "on" : ""}"><span class="ico">${ico}</span>${label}</button>`).join("") +
     (ME.role === "global" || ME.role === "regional" ? `<button data-present="1"><span class="ico">🖥️</span>Present (CEO view)</button>` : "");
-  const s = site(ME.siteId), r = region(ME.regionId);
-  $("#who").innerHTML = `<b>${esc(ME.name)}</b>${esc(s ? s.number + " · " + s.name : r ? r.name : "All regions")}<br><span class="role">${ROLE_LABEL[ME.role]}</span>
+  const s = site(ME.siteId), rn = myRegions().map(id => region(id)?.name).filter(Boolean).join(", ");
+  $("#who").innerHTML = `<b>${esc(ME.name)}</b>${esc(s ? s.number + " · " + s.name : ME.role === "regional" ? rn : "All regions")}<br><span class="role">${ROLE_LABEL[ME.role]}</span>
     ${ME.role === "lead" ? `<div class="small" style="margin-top:6px">Pillars: ${esc((ME.pillars || []).join(", "))}</div>` : ""}
     <div class="links"><a data-act="chpw">Change password</a><a data-act="logout">Sign out</a></div>`;
 }
@@ -536,7 +551,7 @@ function go(name, arg = null) { VIEW = {name, arg}; render(); window.scrollTo(0,
 function render() {
   renderNav();
   const m = $("#main");
-  const views = {overview: vOverview, regions: vRegions, region: vRegion, plant: vPlant, items: vItems, approvals: vApprovals, sites: vSites, users: vUsers, settings: vSettings};
+  const views = {overview: vOverview, continent: vContinent, regions: vRegions, region: vRegion, plant: vPlant, items: vItems, approvals: vApprovals, sites: vSites, users: vUsers, settings: vSettings};
   m.innerHTML = (views[VIEW.name] || vPlant)(VIEW.arg);
   animateGauges(m); wireMap(m);
 }
@@ -552,6 +567,7 @@ function vOverview() {
   const ids = new Set(sites.map(s => s.id)); const st = stats(DB.items.filter(it => ids.has(it.siteId)));
   const bronze = sites.filter(s => { const x = siteStats(s.id); return x.n && x.done === x.n; }).length;
   const regs = DB.regions.filter(r => sites.some(s => s.regionId === r.id));
+  const conts = (DB.continents || []).filter(c => sites.some(s => region(s.regionId)?.continentId === c.id));
   const chips = ["All", ...divisions()].map(d => `<button class="chip ${DIV_FILTER === d ? "on" : ""}" data-div="${esc(d)}">${esc(d)}</button>`).join("");
   const league = sites.map(s => ({s, x: siteStats(s.id)})).sort((a, b) => (b.x.score ?? -1) - (a.x.score ?? -1));
   return header("Global overview", `${esc(DB.company)} · GPS Bronze level readiness · ${new Date().toLocaleDateString(undefined, {month: "long", day: "numeric", year: "numeric"})}`,
@@ -561,14 +577,14 @@ function vOverview() {
       <div class="card gcard">${gauge(st.score, {size: 260, big: true, label: "Company readiness", meta: `${st.done} of ${st.n} items complete`, done: st.n && st.done === st.n})}
         ${pill(st.status)}
         <div class="grid g2" style="width:100%;margin-top:10px">
-          ${kpi(regs.length, "Regions")}${kpi(sites.length, "Sites")}${kpi(bronze, "At Bronze")}${kpi(st.pend, "Awaiting approval")}
+          ${kpi(conts.length, "Continents")}${kpi(regs.length, "Regions")}${kpi(sites.length, "Sites")}${kpi(bronze, "At Bronze")}${kpi(st.pend, "Awaiting approval")}
           ${kpi(st.prog, "In progress")}${kpi(st.over, "Overdue", st.over ? "var(--red)" : "")}
         </div></div>
-      <div class="card"><h3>Where we are — click a region or a site</h3>${worldMap(sites)}
+      <div class="card"><h3>Where we are — click a continent or a site</h3>${worldMap(sites)}
         <div class="legend" style="margin-top:10px"><span><i style="background:var(--red)"></i>At risk &lt;34%</span><span><i style="background:var(--amber)"></i>Progressing 34–66%</span><span><i style="background:var(--green)"></i>On track ≥67%</span><span><i style="background:var(--gold)"></i>Bronze achieved</span></div></div>
     </div>
-    <div class="section-title">Regions</div>
-    <div class="grid g4">${regs.map(r => regionCard(r, sites)).join("") || `<div class="card empty">No regions with sites for this division.</div>`}</div>
+    <div class="section-title">Continents — click one for its regions</div>
+    <div class="grid g4">${conts.map(c => continentCard(c, sites)).join("") || `<div class="card empty">No continents with sites for this division.</div>`}</div>
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><h3>By division</h3>${divisionTable()}</div>
       <div class="card"><div class="toolbar" style="margin:0 0 6px"><h3 style="margin:0">Site ranking</h3><div class="spacer" style="flex:1"></div><button class="btn sm" data-export-sites="overview">⬇ Excel</button></div>${siteTable(league.map(x => x.s), true)}</div>
@@ -576,6 +592,11 @@ function vOverview() {
     <div class="card" style="margin-top:16px"><h3>Company readiness over time</h3>${trendChart(historyOf(h => h.company))}</div>`;
 }
 function kpi(v, l, color = "") { return `<div class="kpi"><span class="v" style="${color ? "color:" + color : ""}">${v}</span><span class="l">${l}</span></div>`; }
+function continentCard(c, within) {
+  const ss = within.filter(s => region(s.regionId)?.continentId === c.id), ids = new Set(ss.map(s => s.id)); const st = stats(DB.items.filter(it => ids.has(it.siteId)));
+  const nr = DB.regions.filter(r => r.continentId === c.id).length;
+  return `<div class="card click gcard" data-open-continent="${c.id}">${gauge(st.score, {size: 190, label: esc(c.name), meta: `${nr} regions · ${ss.length} plants · ${st.done}/${st.n} complete`, done: st.n && st.done === st.n})}${ss.length ? pill(st.status) : pill("No plants yet")}</div>`;
+}
 function regionCard(r, within) {
   const ss = within.filter(s => s.regionId === r.id), ids = new Set(ss.map(s => s.id)); const st = stats(DB.items.filter(it => ids.has(it.siteId)));
   return `<div class="card click gcard" data-open-region="${r.id}">${gauge(st.score, {size: 190, label: esc(r.name), meta: `${esc(r.division || "No division")} · ${ss.length} plants · ${st.done}/${st.n} complete`, done: st.n && st.done === st.n})}${ss.length ? pill(st.status) : pill("No plants yet")}</div>`;
@@ -590,26 +611,59 @@ function divisionTable() {
 function siteTable(sites, withRegion) {
   if (!sites.length) return `<div class="empty">No sites yet.</div>`;
   return `<table><tr><th>Site</th>${withRegion ? "<th>Region</th>" : ""}<th>Score</th><th></th><th>Done</th><th>Overdue</th><th>Status</th></tr>${sites.map(s => { const x = siteStats(s.id);
-    return `<tr class="row" data-open-site="${s.id}"><td class="site"><b>${esc(s.number)}</b> · ${esc(s.name)}</td>${withRegion ? `<td>${esc(region(s.regionId)?.name || "")}</td>` : ""}
+    return `<tr class="row" data-open-site="${s.id}"><td class="site"><b>${esc(s.number)}</b> · ${esc(s.name)}</td>${withRegion ? `<td>${esc(regionLabel(region(s.regionId)))}</td>` : ""}
       <td class="nowrap"><b>${fmtPct(x.score)}</b></td><td style="width:22%">${bar(x.score, x.n && x.done === x.n)}</td><td class="nowrap">${x.done}/${x.n}</td>
       <td style="color:${x.over ? "var(--red)" : "inherit"}">${x.over}</td><td>${pill(x.status)}</td></tr>`; }).join("")}</table>`;
 }
+function vContinent(cid) {
+  const cs = DB.continents || [];
+  cid = cid && continent(cid) ? cid : cs[0]?.id; const c = continent(cid);
+  if (!c) return header("Continents") + `<div class="card empty">No continents yet — create one on the Regions page.</div>`;
+  const ss = continentSites(cid), st = continentStats(cid), regs = DB.regions.filter(r => r.continentId === cid);
+  const bronze = ss.filter(s => { const x = siteStats(s.id); return x.n && x.done === x.n; }).length;
+  const sel = `<select data-continent-pick>${cs.map(x => `<option value="${x.id}" ${x.id === cid ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
+  return header(`${esc(c.name)} — Continent overview`, `${regs.length} regions · ${ss.length} plants${c.notes ? " · " + esc(c.notes) : ""}`, sel + `<button class="btn" data-present="con:${cid}">🖥️ Present</button>`) +
+    `<div class="grid" style="grid-template-columns:320px 1fr;align-items:start">
+      <div class="card gcard">${gauge(st.score, {size: 260, big: true, label: "Continent overall", meta: `${st.done} of ${st.n} items complete`, done: st.n && st.done === st.n})}${pill(st.status)}
+        <div class="grid g2" style="width:100%;margin-top:10px">${kpi(regs.length, "Regions")}${kpi(ss.length, "Plants")}${kpi(bronze, "At Bronze")}${kpi(st.over, "Overdue", st.over ? "var(--red)" : "")}</div></div>
+      <div class="card"><h3>Regions on the map — click one</h3>${ss.length ? worldMap(ss, {fit: true, by: "region"}) : `<div class="empty">No plants yet.</div>`}</div></div>
+    <div class="section-title">Regions in ${esc(c.name)}</div>
+    <div class="grid g4">${regs.map(r => regionCard(r, activeSites())).join("") || `<div class="card empty">No regions yet.${ME.role === "global" ? " Create one on the Regions page." : ""}</div>`}</div>
+    <div class="grid g2" style="margin-top:16px"><div class="card"><h3>Plants in ${esc(c.name)}</h3>${siteTable(ss.slice().sort((a, b) => (siteStats(b.id).score ?? -1) - (siteStats(a.id).score ?? -1)), true)}</div>
+      <div class="card"><h3>Continent readiness over time</h3>${trendChart(historyOf(h => h.continents ? h.continents[cid] : null))}</div></div>`;
+}
 function vRegions() {
-  return header("Regions", "Create a region, choose its division, then add its plants", ME.role === "global" ? `<button class="btn primary" data-region-edit="new">＋ Create region</button>` : "") +
-    `<div class="grid g4">${DB.regions.map(r => regionCard(r, activeSites())).join("")}</div>
-    ${ME.role === "global" ? `<div class="section-title">Manage regions</div><div class="card"><table><tr><th>Region</th><th>Division</th><th>Area</th><th>Plants</th><th>Regional manager(s)</th><th></th></tr>${DB.regions.map(r => `<tr><td><b>${esc(r.name)}</b></td><td>${r.division ? esc(r.division) : `<span class="pill st-risk">Choose division</span>`}</td><td class="small">${esc(r.area || "")}</td>
-      <td>${DB.sites.filter(x => x.regionId === r.id).map(x => esc(x.number)).join(", ") || `<span class="muted">none yet</span>`}</td><td>${esc(DB.users.filter(u => u.role === "regional" && u.regionId === r.id && u.active).map(u => u.name).join(", ") || "—")}</td>
-      <td class="right nowrap"><button class="btn sm primary" data-add-site-region="${r.id}">＋ Add plant</button> <button class="btn sm" data-region-edit="${r.id}">✏️ Edit</button> <button class="btn sm bad" data-del-region="${r.id}">Delete</button></td></tr>`).join("")}</table></div>` : ""}`;
+  const g = ME.role === "global";
+  const regRow = r => `<tr><td><b>${esc(r.name)}</b></td><td>${r.division ? esc(r.division) : `<span class="pill st-risk">Choose division</span>`}</td><td class="small">${esc(r.area || "")}</td>
+      <td>${DB.sites.filter(x => x.regionId === r.id).map(x => esc(x.number)).join(", ") || `<span class="muted">none yet</span>`}</td><td>${esc(DB.users.filter(u => u.role === "regional" && userRegions(u).includes(r.id) && u.active).map(u => u.name).join(", ") || "—")}</td>
+      <td class="right nowrap"><button class="btn sm primary" data-add-site-region="${r.id}">＋ Add plant</button> <button class="btn sm" data-region-edit="${r.id}">✏️ Edit</button> <button class="btn sm bad" data-del-region="${r.id}">Delete</button></td></tr>`;
+  const orphans = DB.regions.filter(r => !continent(r.continentId));
+  return header("Continents & regions", "Continent → Region → Plant. Create a continent, add its regions (each with a division), then add plants to each region.",
+      g ? `<button class="btn" data-continent-edit="new">＋ Create continent</button><button class="btn primary" data-region-edit="new">＋ Create region</button>` : "") +
+    (DB.continents || []).map(c => { const regs = DB.regions.filter(r => r.continentId === c.id); const st = continentStats(c.id);
+      return `<div class="card" style="margin-bottom:16px"><div class="toolbar" style="margin-bottom:6px"><h3 style="margin:0;font-size:18px">🌎 ${esc(c.name)}</h3><span class="muted">${regs.length} regions · ${continentSites(c.id).length} plants · ${fmtPct(st.score)}</span><div style="flex:1"></div>
+        <button class="btn sm" data-open-continent="${c.id}">Open overview</button>${g ? `<button class="btn sm primary" data-region-edit="new" data-cont="${c.id}">＋ Add region</button><button class="btn sm" data-continent-edit="${c.id}">✏️ Edit</button><button class="btn sm bad" data-del-continent="${c.id}">Delete</button>` : ""}</div>
+        ${regs.length ? `<table><tr><th>Region</th><th>Division</th><th>Area</th><th>Plants</th><th>Regional manager(s)</th><th></th></tr>${regs.map(regRow).join("")}</table>` : `<div class="empty">No regions yet — click “＋ Add region”.</div>`}</div>`; }).join("") +
+    (orphans.length ? `<div class="card"><h3>Regions without a continent</h3><table><tr><th>Region</th><th>Division</th><th>Area</th><th>Plants</th><th>Regional manager(s)</th><th></th></tr>${orphans.map(regRow).join("")}</table></div>` : "");
+}
+function continentModal(id) {
+  if (ME.role !== "global") return;
+  const c = id === "new" ? {name: "", notes: ""} : continent(id);
+  modal(id === "new" ? "Create continent" : `Edit continent · ${esc(c.name)}`,
+    `<label>Continent name</label><input type="text" data-c="name" value="${esc(c.name)}" placeholder="e.g. North America, Canada, Europe">
+     <label>Notes</label><textarea rows="2" data-c="notes">${esc(c.notes || "")}</textarea>
+     <p class="hint">A continent can also be a country you run separately (e.g. Canada). Regions are added inside it.</p>`,
+    `<button class="btn" data-close>Cancel</button><button class="btn primary" data-save-continent="${id}">Save</button>`);
 }
 
 /* ---------------------------------------------------------------- views: region */
 function vRegion(rid) {
-  rid = ME.role === "regional" ? ME.regionId : (rid || DB.regions[0]?.id);
+  rid = ME.role === "regional" ? (rid && inMyRegions(rid) ? rid : myRegions()[0]) : (rid || DB.regions[0]?.id);
   const r = region(rid); if (!r) return header("Region") + `<div class="card empty">No region.</div>`;
   const ss = regionSites(rid), st = regionStats(rid);
-  const sel = ME.role === "global" ? `<select data-region-pick>${DB.regions.map(x => `<option value="${x.id}" ${x.id === rid ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : "";
+  const sel = ME.role === "regional" ? (myRegions().length > 1 ? `<select data-region-pick>${regionOptions(rid, DB.regions.filter(x => inMyRegions(x.id)))}</select>` : "") : ME.role === "global" ? `${continent(r.continentId) ? `<button class="btn" data-open-continent="${r.continentId}">← ${esc(continent(r.continentId).name)}</button>` : ""}<select data-region-pick>${regionOptions(rid)}</select>` : "";
   const bronze = ss.filter(s => { const x = siteStats(s.id); return x.n && x.done === x.n; }).length;
-  return header(`${esc(r.name)} — Regional scorecard`, `${esc(r.division || "No division chosen")}${r.area ? " · " + esc(r.area) : ""} · overall result for the region and every plant`,
+  return header(`${esc(r.name)} — Regional scorecard`, `${continent(r.continentId) ? esc(continent(r.continentId).name) + " · " : ""}${esc(r.division || "No division chosen")}${r.area ? " · " + esc(r.area) : ""}`,
       sel + `<button class="btn primary" data-add-site-region="${rid}">＋ Add plant</button><button class="btn" data-present="${rid}">🖥️ Present</button>`) +
     `<div class="grid" style="grid-template-columns:320px 1fr;align-items:start">
       <div class="card gcard">${gauge(st.score, {size: 260, big: true, label: "Region overall", meta: `${st.done} of ${st.n} items complete`, done: st.n && st.done === st.n})}${pill(st.status)}
@@ -694,17 +748,17 @@ function vApprovals() {
 
 /* ---------------------------------------------------------------- views: admin */
 function vSites() {
-  const list = ME.role === "global" ? DB.sites : DB.sites.filter(s => s.regionId === ME.regionId);
-  return header("Sites", ME.role === "global" ? "All sites in every region" : `Sites in ${esc(region(ME.regionId)?.name || "your region")}`, `<button class="btn primary" data-site-edit="new">＋ Add site</button>`) +
+  const list = ME.role === "global" ? DB.sites : DB.sites.filter(s => inMyRegions(s.regionId));
+  return header("Sites", ME.role === "global" ? "All sites in every region" : `Sites in ${esc(myRegions().map(id => region(id)?.name).filter(Boolean).join(", ") || "your region")}`, `<button class="btn primary" data-site-edit="new">＋ Add site</button>`) +
     `<div class="card"><table><tr><th>Site #</th><th>Location</th><th>Region</th><th>Division</th><th>Plant manager</th><th>Users</th><th>Score</th><th>Active</th></tr>${list.map(s => { const x = siteStats(s.id);
-      return `<tr class="row" data-site-edit="${s.id}"><td><b>${esc(s.number)}</b></td><td>${esc(s.name)}</td><td>${esc(region(s.regionId)?.name || "")}</td><td>${esc(siteDiv(s) || "—")}</td><td>${esc(s.manager || "")}</td>
+      return `<tr class="row" data-site-edit="${s.id}"><td><b>${esc(s.number)}</b></td><td>${esc(s.name)}</td><td>${esc(regionLabel(region(s.regionId)))}</td><td>${esc(siteDiv(s) || "—")}</td><td>${esc(s.manager || "")}</td>
       <td>${DB.users.filter(u => u.siteId === s.id && u.active).length}</td><td>${fmtPct(x.score)}</td><td>${s.active ? "Yes" : `<span class="muted">No</span>`}</td></tr>`; }).join("")}</table></div>`;
 }
 function vUsers() {
   const list = DB.users.filter(u => ME.role === "global" || canManageUser(u) || u.id === ME.id);
   return header("Users & logins", ME.role === "global" ? "Everyone who can sign in" : "CI managers and pillar leads for the sites in your region", `<button class="btn primary" data-user-edit="new">＋ Add login</button>`) +
     `<div class="card"><table><tr><th>Name</th><th>Email</th><th>Username</th><th>Role</th><th>Scope</th><th>Pillars</th><th>Active</th></tr>${list.map(u => { const s = site(u.siteId), r = region(u.regionId);
-      return `<tr class="row" data-user-edit="${u.id}"><td><b>${esc(u.name)}</b>${u.title ? `<div class="muted small">${esc(u.title)}</div>` : ""}</td><td>${u.email ? `<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>` : `<span class="muted">—</span>`}</td><td>${esc(u.username)}</td><td>${ROLE_LABEL[u.role]}</td><td>${esc(u.role === "global" ? "All regions" : u.role === "regional" ? (r?.name || "") : s ? s.number + " · " + s.name : "")}</td>
+      return `<tr class="row" data-user-edit="${u.id}"><td><b>${esc(u.name)}</b>${u.title ? `<div class="muted small">${esc(u.title)}</div>` : ""}</td><td>${u.email ? `<a href="mailto:${esc(u.email)}">${esc(u.email)}</a>` : `<span class="muted">—</span>`}</td><td>${esc(u.username)}</td><td>${ROLE_LABEL[u.role]}</td><td>${esc(u.role === "global" ? "All regions" : u.role === "regional" ? userRegions(u).map(id => regionLabel(region(id))).join(" / ") : s ? s.number + " · " + s.name : "")}</td>
       <td>${esc(u.role === "lead" ? (u.pillars || []).join(", ") : "")}</td><td>${u.active ? "Yes" : `<span class="muted">No</span>`}</td></tr>`; }).join("")}</table></div>`;
 }
 let SET_TAB = "general";
@@ -796,12 +850,12 @@ function decide(id, ok) {
     `<button class="btn" data-close>Cancel</button><button class="btn bad" data-confirm-reject="${id}">Send back</button>`);
 }
 function siteModal(id, presetRegion) {
-  const s = id === "new" ? {number: "", name: "", country: "", regionId: ME.role === "regional" ? ME.regionId : (presetRegion || DB.regions[0]?.id), manager: "", lat: "", lon: "", targetDate: "", active: true} : site(id);
+  const s = id === "new" ? {number: "", name: "", country: "", regionId: ME.role === "regional" ? (presetRegion && inMyRegions(presetRegion) ? presetRegion : myRegions()[0]) : (presetRegion || DB.regions[0]?.id), manager: "", lat: "", lon: "", targetDate: "", active: true} : site(id);
   if (id !== "new" && !canManageSite(s)) return toast("Not allowed");
   modal(id === "new" ? "Add site" : `Edit ${esc(s.number)}`,
     `<div class="two"><div><label>Site #</label><input type="text" data-s="number" value="${esc(s.number)}"></div><div><label>Location (city, state)</label><input type="text" data-s="name" value="${esc(s.name)}"></div>
      <div><label>Country</label><input type="text" data-s="country" value="${esc(s.country)}"></div><div><label>Plant manager</label><input type="text" data-s="manager" value="${esc(s.manager)}"></div>
-     <div><label>Region</label><select data-s="regionId" ${ME.role === "regional" ? "disabled" : ""}>${DB.regions.map(r => `<option value="${r.id}" ${r.id === s.regionId ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
+     <div><label>Region</label><select data-s="regionId" ${ME.role === "regional" && myRegions().length < 2 ? "disabled" : ""}>${regionOptions(s.regionId, ME.role === "regional" ? DB.regions.filter(x => inMyRegions(x.id)) : DB.regions)}</select></div>
      <div><label>Division</label><div class="muted" style="padding:10px 0" data-div-note>${esc(siteDiv(s) || "Set on the region")} <span class="small">(comes from the region)</span></div></div>
      <div><label>Bronze target date</label><input type="date" data-s="targetDate" value="${esc(s.targetDate || "")}"></div><div></div></div>
      <label>Find the location (city name)</label><div class="inline-input"><input type="text" data-geo-q="site" placeholder="e.g. Duncanville, Texas" value=""><button type="button" class="btn" data-geo="site">Search</button></div><div class="geo-res" data-geo-res="site"></div>
@@ -825,7 +879,7 @@ function deleteSite(id) {
 function saveSite(id) {
   const v = k => $(`#modal-root [data-s="${k}"]`);
   const rec = {number: v("number").value.trim(), name: v("name").value.trim(), country: v("country").value.trim(), manager: v("manager").value.trim(),
-               regionId: ME.role === "regional" ? ME.regionId : v("regionId").value,
+               regionId: v("regionId").value,
                lat: v("lat").value === "" ? null : +v("lat").value, lon: v("lon").value === "" ? null : +v("lon").value, targetDate: v("targetDate").value};
   if (!rec.number || !rec.name) return toast("Site # and location are required");
   if (DB.sites.some(s => s.number === rec.number && s.id !== id)) return toast("That site # already exists");
@@ -842,12 +896,13 @@ function saveSite(id) {
   else { const s = site(id); if (!canManageSite(s)) return toast("Not allowed"); Object.assign(s, rec, {active: v("active").checked}); log(`Edited site ${s.number}`); }
   save(); closeModal(); render(); toast("Site saved");
 }
-function regionModal(id) {
+function regionModal(id, presetCont) {
   if (ME.role !== "global") return;
-  const r = id === "new" ? {name: "", division: "", area: "", notes: ""} : region(id);
-  const mgrs = id === "new" ? [] : DB.users.filter(u => u.role === "regional" && u.regionId === id && u.active);
+  const r = id === "new" ? {name: "", division: "", area: "", notes: "", continentId: presetCont || (DB.continents || [])[0]?.id} : region(id);
+  const mgrs = id === "new" ? [] : DB.users.filter(u => u.role === "regional" && userRegions(u).includes(id) && u.active);
   modal(id === "new" ? "Create region" : `Edit region · ${esc(r.name)}`,
-    `<div class="two"><div><label>Region name</label><input type="text" data-r="name" value="${esc(r.name)}" placeholder="e.g. Canada"></div>
+    `<div class="two"><div><label>Continent</label><select data-r="continentId">${(DB.continents || []).map(c => `<option value="${c.id}" ${c.id === r.continentId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div><div></div>
+     <div><label>Region name</label><input type="text" data-r="name" value="${esc(r.name)}" placeholder="e.g. Central, Ontario, Western Europe"></div>
      <div><label>Division</label><select data-r="division"><option value="">— choose —</option>${divisions().map(d => `<option ${d === r.division ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></div></div>
      <label>Area / countries covered</label><input type="text" data-r="area" value="${esc(r.area || "")}" placeholder="e.g. Ontario, Quebec, British Columbia">
      <label>Notes</label><textarea rows="2" data-r="notes">${esc(r.notes || "")}</textarea>
@@ -855,16 +910,16 @@ function regionModal(id) {
     `<button class="btn" data-close>Cancel</button><button class="btn primary" data-save-region="${id}">Save</button>`);
 }
 function userModal(id) {
-  const u = id === "new" ? {name: "", username: "", role: ME.role === "regional" ? "ci" : "ci", regionId: ME.regionId || DB.regions[0]?.id, siteId: "", pillars: [], active: true} : DB.users.find(x => x.id === id);
+  const u = id === "new" ? {name: "", username: "", role: "ci", regionId: "", regionIds: [], siteId: "", pillars: [], active: true} : DB.users.find(x => x.id === id);
   if (id !== "new" && !canManageUser(u) && u.id !== ME.id) return toast("Not allowed");
   const roles = ME.role === "global" ? ["global", "regional", "ci", "lead"] : ["ci", "lead"];
-  const sites = ME.role === "global" ? activeSites() : regionSites(ME.regionId);
+  const sites = ME.role === "global" ? activeSites() : activeSites().filter(x => inMyRegions(x.regionId));
   modal(id === "new" ? "Add login" : `Edit ${esc(u.name)}`,
     `<div class="two"><div><label>Full name</label><input type="text" data-u="name" value="${esc(u.name)}"></div><div><label>Email</label><input type="text" data-u="email" value="${esc(u.email || "")}" placeholder="name@company.com"></div>
      <div><label>Phone (optional)</label><input type="text" data-u="phone" value="${esc(u.phone || "")}"></div><div><label>Job title</label><input type="text" data-u="title" value="${esc(u.title || "")}"></div>
      <div><label>Username ${id === "new" ? `<span class="muted">(leave blank = automatic)</span>` : ""}</label><input type="text" data-u="username" value="${esc(u.username)}"></div><div></div>
      <div><label>Role</label><select data-u="role">${roles.map(r => `<option value="${r}" ${r === u.role ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select></div>
-     <div data-show="regional"><label>Region</label><select data-u="regionId">${DB.regions.map(r => `<option value="${r.id}" ${r.id === u.regionId ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
+     <div data-show="regional" style="grid-column:1/-1"><label>Region(s) this manager covers — tick one or more</label><div class="chips">${(DB.continents || []).map(c => DB.regions.filter(r => r.continentId === c.id).map(r => `<label class="chip" style="margin:0"><input type="checkbox" data-u-region="${r.id}" ${userRegions(u).includes(r.id) ? "checked" : ""}> ${esc(r.name)} <span class="muted">· ${esc(c.name)}</span></label>`).join("")).join("")}</div></div>
      <div data-show="ci lead"><label>Site</label><select data-u="siteId">${sites.map(s => `<option value="${s.id}" ${s.id === u.siteId ? "selected" : ""}>${esc(s.number + " · " + s.name)}</option>`).join("")}</select></div></div>
      <div data-show="lead"><label>Pillars this lead approves</label><div class="chips">${DB.pillars.map(p => `<label class="chip" style="margin:0"><input type="checkbox" data-pillar="${p.code}" ${(u.pillars || []).includes(p.code) ? "checked" : ""}> ${p.code}</label>`).join("")}</div></div>
      <div class="two"><div><label>${id === "new" ? "Temporary password (blank = automatic)" : "New password (leave blank to keep)"}</label><input type="text" data-u="pw" placeholder="${id === "new" ? "created for you" : ""}"></div>
@@ -878,9 +933,11 @@ function saveUser(id) {
   const v = k => $(`#modal-root [data-u="${k}"]`);
   const role = v("role").value;
   const rec = {name: v("name").value.trim(), username: v("username").value.trim().toLowerCase(), role, email: v("email").value.trim().toLowerCase(), phone: v("phone").value.trim(), title: v("title").value.trim(),
-               regionId: role === "regional" ? v("regionId").value : "", siteId: ["ci", "lead"].includes(role) ? v("siteId").value : "",
+               regionIds: role === "regional" ? [...$("#modal-root").querySelectorAll("[data-u-region]:checked")].map(x => x.dataset.uRegion) : [], siteId: ["ci", "lead"].includes(role) ? v("siteId").value : "",
                pillars: role === "lead" ? [...$("#modal-root").querySelectorAll("[data-pillar]:checked")].map(x => x.dataset.pillar) : []};
-  if (["ci", "lead"].includes(role)) rec.regionId = site(rec.siteId)?.regionId || "";
+  rec.regionId = role === "regional" ? (rec.regionIds[0] || "") : "";
+  if (role === "regional" && !rec.regionIds.length) return toast("Tick at least one region");
+  if (["ci", "lead"].includes(role)) { rec.regionId = site(rec.siteId)?.regionId || ""; rec.regionIds = []; }
   if (!rec.name) return toast("Full name is required");
   if (!validEmail(rec.email)) return toast("Enter a valid email");
   if (DB.users.some(u => (u.email || "").toLowerCase() === rec.email && u.id !== id)) return toast("That email already has a login");
@@ -906,8 +963,8 @@ function changePwModal(forced) {
 /* ---------------------------------------------------------------- present mode (CEO) */
 let PRES = {i: 0, slides: []};
 function openPresent(arg) {
-  const regs = ME.role === "global" ? DB.regions.filter(r => regionSites(r.id).length) : [region(ME.regionId)];
-  PRES.slides = ME.role === "global" ? ["global", ...regs.map(r => r.id)] : [ME.regionId];
+  const conts = (DB.continents || []).filter(c => continentSites(c.id).length);
+  PRES.slides = ME.role === "global" ? ["global", ...conts.map(c => "con:" + c.id), ...DB.regions.filter(r => regionSites(r.id).length).map(r => r.id)] : myRegions();
   PRES.i = arg && arg !== "1" ? Math.max(0, PRES.slides.indexOf(arg)) : 0;
   $("#present").classList.remove("hidden"); drawPresent(); document.documentElement.requestFullscreen?.().catch(() => {});
 }
@@ -916,15 +973,21 @@ function drawPresent() {
   const date = new Date().toLocaleDateString(undefined, {month: "long", day: "numeric", year: "numeric"});
   if (k === "global") {
     const st = stats(DB.items.filter(it => site(it.siteId)?.active)); const regs = DB.regions.filter(r => regionSites(r.id).length);
+    const conts = (DB.continents || []).filter(c => continentSites(c.id).length);
     const bronze = activeSites().filter(s => { const x = siteStats(s.id); return x.n && x.done === x.n; }).length;
     body = `<div class="ptop"><div><h1>${esc(DB.company)} — GPS Bronze readiness</h1><div class="psub">Company overview · ${date}</div></div>${presNav()}</div>
       <div class="grid" style="grid-template-columns:360px 1fr;margin-top:24px"><div class="card gcard">${gauge(st.score, {size: 320, big: true, label: "Company readiness", meta: `${st.done} of ${st.n} items complete`})}
-        <div class="grid g3" style="width:100%;margin-top:14px">${kpi(regs.length, "Regions")}${kpi(activeSites().length, "Sites")}${kpi(bronze, "At Bronze")}</div></div>
+        <div class="grid g4" style="width:100%;margin-top:14px">${kpi(conts.length, "Continents")}${kpi(regs.length, "Regions")}${kpi(activeSites().length, "Sites")}${kpi(bronze, "At Bronze")}</div></div>
         <div class="card">${worldMap(activeSites())}</div></div>
-      <div class="grid g4" style="margin-top:18px">${regs.map(r => { const x = regionStats(r.id); return `<div class="card gcard">${gauge(x.score, {size: 210, label: esc(r.name), meta: `${regionSites(r.id).length} sites`})}</div>`; }).join("")}</div>`;
+      <div class="grid g4" style="margin-top:18px">${conts.map(c => { const x = continentStats(c.id); return `<div class="card gcard">${gauge(x.score, {size: 210, label: esc(c.name), meta: `${DB.regions.filter(r => r.continentId === c.id).length} regions · ${continentSites(c.id).length} sites`})}</div>`; }).join("")}</div>`;
+  } else if (String(k).startsWith("con:")) {
+    const c = continent(k.slice(4)), ss = continentSites(c.id), st = continentStats(c.id), regs = DB.regions.filter(r => r.continentId === c.id && regionSites(r.id).length);
+    body = `<div class="ptop"><div><h1>${esc(c.name)} — continent readiness</h1><div class="psub">${regs.length} regions · ${ss.length} plants · ${date}</div></div>${presNav()}</div>
+      <div class="grid" style="grid-template-columns:340px 1fr;margin-top:24px"><div class="card gcard">${gauge(st.score, {size: 300, big: true, label: "Continent overall", meta: `${st.done} of ${st.n} items complete`})}</div>
+      <div class="grid g3">${regs.map(r => { const x = regionStats(r.id); return `<div class="card gcard">${gauge(x.score, {size: 200, label: esc(r.name), meta: `${esc(r.division || "")} · ${regionSites(r.id).length} plants`})}</div>`; }).join("")}</div></div>`;
   } else {
     const r = region(k), ss = regionSites(k), st = regionStats(k);
-    body = `<div class="ptop"><div><h1>${esc(r.name)} — regional readiness</h1><div class="psub">${ss.length} plants · ${date}</div></div>${presNav()}</div>
+    body = `<div class="ptop"><div><h1>${esc(r.name)} — regional readiness</h1><div class="psub">${continent(r.continentId) ? esc(continent(r.continentId).name) + " · " : ""}${ss.length} plants · ${date}</div></div>${presNav()}</div>
       <div class="grid" style="grid-template-columns:340px 1fr;margin-top:24px"><div class="card gcard">${gauge(st.score, {size: 300, big: true, label: "Region overall", meta: `${st.done} of ${st.n} items complete`})}</div>
       <div class="grid g4">${ss.map(s => { const x = siteStats(s.id); return `<div class="card gcard">${gauge(x.score, {size: 170, label: esc(s.number + " · " + s.name), meta: `${x.done}/${x.n} complete`})}</div>`; }).join("")}</div></div>`;
   }
@@ -955,7 +1018,7 @@ function signOut() { log("Signed out"); save(); ME = null; sessionStorage.remove
 
 /* ---------------------------------------------------------------- events */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-nav],[data-present],[data-pres],[data-act],[data-open-region],[data-open-site],[data-open-pillar],[data-go-items],[data-add-item],[data-item],[data-save-item],[data-approve],[data-reject],[data-confirm-reject],[data-del-item],[data-site-edit],[data-save-site],[data-region-edit],[data-save-region],[data-user-edit],[data-save-user],[data-save-pw],[data-close],[data-close-bg],[data-div],[data-demo-login],[data-set-tab],[data-geo],[data-geo-pick],[data-del-site],[data-del-region],[data-del-user],[data-save-hq],[data-div-add],[data-div-save],[data-div-del],[data-save-pillars],[data-tpl-add],[data-tpl-save],[data-tpl-del],[data-export-sites],[data-export-items],[data-add-site-region],[data-copy-login],.pin,.rbubble,.map-wrap[data-pick]");
+  const t = e.target.closest("[data-nav],[data-present],[data-pres],[data-act],[data-open-region],[data-open-site],[data-open-pillar],[data-go-items],[data-add-item],[data-item],[data-save-item],[data-approve],[data-reject],[data-confirm-reject],[data-del-item],[data-site-edit],[data-save-site],[data-region-edit],[data-save-region],[data-user-edit],[data-save-user],[data-save-pw],[data-close],[data-close-bg],[data-div],[data-demo-login],[data-set-tab],[data-geo],[data-geo-pick],[data-del-site],[data-del-region],[data-del-user],[data-save-hq],[data-div-add],[data-div-save],[data-div-del],[data-save-pillars],[data-tpl-add],[data-tpl-save],[data-tpl-del],[data-export-sites],[data-export-items],[data-add-site-region],[data-copy-login],[data-open-continent],[data-continent-edit],[data-save-continent],[data-del-continent],.pin,.rbubble,.map-wrap[data-pick]");
   if (!t) return;
   const d = t.dataset;
   if (d.closeBg !== undefined && e.target !== t) return;
@@ -966,11 +1029,20 @@ document.addEventListener("click", e => {
     svg.insertAdjacentHTML("beforeend", `<g class="pin"><circle class="dot" cx="${x}" cy="${y}" r="5" fill="var(--blue)"/></g>`); return;
   }
   if (t.matches(".pin") && t.dataset.site && !t.closest("#present")) return go("plant", t.dataset.site);
-  if (t.matches(".rbubble") && !t.closest("#present")) return go(ME.role === "global" ? "region" : "region", t.dataset.region);
+  if (t.matches(".rbubble") && !t.closest("#present")) return t.dataset.continent ? go("continent", t.dataset.continent) : go("region", t.dataset.region);
   if (d.nav) return go(d.nav);
   if (d.present) return openPresent(d.present);
   if (d.pres) { if (d.pres === "x") return closePresent(); PRES.i = (PRES.i + +d.pres + PRES.slides.length) % PRES.slides.length; return drawPresent(); }
   if (d.openRegion) return go("region", d.openRegion);
+  if (d.openContinent) return go("continent", d.openContinent);
+  if (d.continentEdit) return continentModal(d.continentEdit);
+  if (d.saveContinent) { if (ME.role !== "global") return; const name = $('#modal-root [data-c="name"]').value.trim(), notes = $('#modal-root [data-c="notes"]').value.trim();
+    if (!name) return toast("Continent name required"); if ((DB.continents || []).some(c => c.name.toLowerCase() === name.toLowerCase() && c.id !== d.saveContinent)) return toast("That continent already exists");
+    if (d.saveContinent === "new") { DB.continents.push({id: uid("con"), name, notes}); log(`Created continent ${name}`); } else { Object.assign(continent(d.saveContinent), {name, notes}); log(`Edited continent ${name}`); }
+    save(); closeModal(); render(); return toast(d.saveContinent === "new" ? `${name} created — now add its regions` : "Continent saved"); }
+  if (d.delContinent) { if (ME.role !== "global") return; const c = continent(d.delContinent); const n = DB.regions.filter(r => r.continentId === c.id).length;
+    if (n) return toast(`Move or delete the ${n} region(s) in ${c.name} first`); if (!confirm(`Delete continent ${c.name}?`)) return;
+    DB.continents = DB.continents.filter(x => x.id !== c.id); log(`Deleted continent ${c.name}`); save(); return render(); }
   if (d.openSite) return go("plant", d.openSite);
   if (d.openPillar) { ITEM_FILTER = {pillar: d.openPillar, status: "All", q: ""}; return go("items", VIEW.arg); }
   if (d.goItems) { ITEM_FILTER = {pillar: "All", status: "All", q: ""}; return go("items", d.goItems); }
@@ -998,7 +1070,7 @@ document.addEventListener("click", e => {
   if (d.delRegion) { if (ME.role !== "global") return; const r = region(d.delRegion); const n = DB.sites.filter(x => x.regionId === r.id).length;
     if (n) return toast(`Move or delete the ${n} site(s) in ${r.name} first`);
     if (!confirm(`Delete region ${r.name}?`)) return; DB.regions = DB.regions.filter(x => x.id !== r.id);
-    DB.users.forEach(u => { if (u.role === "regional" && u.regionId === r.id) u.active = false; }); log(`Deleted region ${r.name}`); save(); return render(); }
+    DB.users.forEach(u => { if (u.role === "regional" && userRegions(u).includes(r.id)) { u.regionIds = userRegions(u).filter(x => x !== r.id); u.regionId = u.regionIds[0] || ""; if (!u.regionIds.length) u.active = false; } }); log(`Deleted region ${r.name}`); save(); return render(); }
   if (d.delUser) { const u = DB.users.find(x => x.id === d.delUser); if (!u || u.id === ME.id || !canManageUser(u)) return toast("Not allowed");
     if (!confirm(`Delete the login for ${u.name}?`)) return; DB.users = DB.users.filter(x => x.id !== u.id); log(`Deleted login ${u.username}`); save(); closeModal(); return render(); }
   if (d.saveHq && ME.role === "global") { const g = k => $(`[data-hq="${k}"]`).value;
@@ -1027,10 +1099,10 @@ document.addEventListener("click", e => {
   if (d.exportItems) return exportItems(d.exportItems);
   if (d.siteEdit) return siteModal(d.siteEdit);
   if (d.saveSite) return saveSite(d.saveSite);
-  if (d.regionEdit) return regionModal(d.regionEdit);
+  if (d.regionEdit) return regionModal(d.regionEdit, d.cont);
   if (d.saveRegion) { if (ME.role !== "global") return toast("Not allowed"); const g = k => $(`#modal-root [data-r="${k}"]`).value.trim(); const name = g("name"); if (!name) return toast("Region name required");
-    if (DB.regions.some(r => r.name.toLowerCase() === name.toLowerCase() && r.id !== d.saveRegion)) return toast("A region with that name exists");
-    const rec = {name, division: g("division"), area: g("area"), notes: g("notes")};
+    if (DB.regions.some(r => r.name.toLowerCase() === name.toLowerCase() && r.continentId === g("continentId") && r.id !== d.saveRegion)) return toast("That continent already has a region with this name");
+    const rec = {name, division: g("division"), area: g("area"), notes: g("notes"), continentId: g("continentId")}; if (!rec.continentId) return toast("Create a continent first");
     if (d.saveRegion === "new") { const r = {id: uid("reg"), ...rec}; DB.regions.push(r); log(`Created region ${name}`); save(); closeModal(); render(); return toast(`${name} created — now add its plants`); }
     Object.assign(region(d.saveRegion), rec); log(`Edited region ${name}`); save(); closeModal(); render(); return toast("Region saved"); }
   if (d.addSiteRegion) return siteModal("new", d.addSiteRegion);
@@ -1059,6 +1131,7 @@ document.addEventListener("change", e => {
   if (t.matches("[data-site-pick]")) return go("plant", t.value);
   if (t.matches("[data-site-pick-items]")) return go("items", t.value);
   if (t.matches("[data-region-pick]")) return go("region", t.value);
+  if (t.matches("[data-continent-pick]")) return go("continent", t.value);
   if (t.matches("[data-f]")) { ITEM_FILTER[t.dataset.f] = t.value; return go("items", VIEW.arg); }
   if (t.matches("[data-setting]") && ME.role === "global") { DB.settings[t.dataset.setting] = t.checked; log(`Setting ${t.dataset.setting} = ${t.checked}`); save(); return render(); }
   if (t.matches("[data-company]") && ME.role === "global") { DB.company = t.value.trim() || DB.company; save(); return render(); }

@@ -42,20 +42,23 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   await login('director');
   check('Global lands on Global overview with world map', (await text('main h2')).includes('Global overview') && await page.locator('.map-wrap .land path').count() > 150);
   check('Global sees 9 sites as pins', await page.locator('main .pin').count() === 9);
-  check('Region bubbles on the map (2 regions)', await page.locator('main .rbubble').count() === 2);
+  check('Continent bubbles on the global map (North America, Europe)', await page.locator('main .rbubble[data-continent]').count() === 2);
   await page.waitForTimeout(1100); await shot('02_global_overview');
   await page.click('[data-div="Europe"]'); await page.waitForTimeout(300);
   check('Division filter (Europe) narrows to 2 sites', await page.locator('main .pin').count() === 2);
   await page.click('[data-div="All"]');
   await page.locator('main .rbubble').first().click(); await page.waitForTimeout(400);
-  check('Clicking a region on the map opens its regional scorecard', (await text('main h2')).includes('Regional scorecard'));
-  check('Regional page: one gauge per plant (7 NA plants)', await page.locator('main .g5 .gcard').count() === 7);
+  check('Clicking a continent on the map opens its continent overview', (await text('main h2')).includes('North America — Continent overview'));
+  check('Continent overview shows its 3 regions as gauges', await page.locator('main [data-open-region]').count() === 3);
+  await page.waitForTimeout(1100); await shot('03a_continent_north_america');
+  await page.click('main [data-open-region="reg_central"]'); await page.waitForTimeout(400);
+  check('Clicking a region opens its regional scorecard (4 plant gauges)', (await text('main h2')).includes('Central — Regional scorecard') && await page.locator('main .g5 .gcard').count() === 4);
   await page.waitForTimeout(1100); await shot('03_region_north_america');
   await page.click('[data-present="1"]'); await page.waitForTimeout(1200);
   check('Present (CEO) view opens full screen', await page.locator('#present').isVisible() && (await text('#present h1')).includes('GPS Bronze readiness'));
   await shot('04_present_global');
   await page.keyboard.press('ArrowRight'); await page.waitForTimeout(1100);
-  check('Present view: arrow key moves to a region slide', (await text('#present h1')).includes('regional readiness'));
+  check('Present view: arrow key moves to a continent slide', (await text('#present h1')).includes('continent readiness'));
   await shot('05_present_region');
   await page.keyboard.press('Escape');
   check('Esc closes present view', !(await page.locator('#present').isVisible()));
@@ -103,8 +106,8 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   check('Lead cannot edit items', await page.evaluate(() => !canEditItems(site('s1200'))));
 
   // ---------- regional: add a site and logins
-  await login('rm.na');
-  check('Regional manager lands on My region', (await text('main h2')).includes('North America'));
+  await login('rm.central');
+  check('Regional manager lands on My region', (await text('main h2')).includes('Central'));
   check('Regional manager cannot see Europe sites', await page.evaluate(() => !canSeeSite(site('sEX1'))));
   check('Regional manager has full edit + approval in own region', await page.evaluate(() => canEditItems(site('s1100')) && canApprove(DB.items.find(i => i.siteId === 's1100'))));
   await page.click('[data-nav="sites"]'); await page.click('[data-site-edit="new"]');
@@ -116,7 +119,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   check('Clicking the map places the site (lat/lon filled)', lat !== '');
   await page.click('[data-save-site="new"]');
   const newSite = await page.evaluate(() => DB.sites.find(s => s.number === '4500'));
-  check('Regional adds site 4500 in own region with 32 Bronze items ready', newSite && newSite.regionId === 'reg_na' && await page.evaluate(id => siteItems(id).length, newSite.id) === 32);
+  check('Regional adds site 4500 in own region with 32 Bronze items ready', newSite && newSite.regionId === 'reg_central' && await page.evaluate(id => siteItems(id).length, newSite.id) === 32);
   await page.click('[data-nav="users"]'); await page.click('[data-user-edit="new"]');
   const roles = await page.locator('[data-u="role"] option').allInnerTexts();
   check('Regional can only create CI manager and pillar lead logins', JSON.stringify(roles) === JSON.stringify(['CI Manager', 'Pillar Lead']));
@@ -145,7 +148,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   // ---------- global sees everything incl. new site; scores roll up
   await login('director');
   check('Global sees the new site (10 pins)', await page.locator('main .pin').count() === 10);
-  const roll = await page.evaluate(() => { const r = regionStats('reg_na'); const ids = regionSites('reg_na').map(s => s.id); const all = stats(DB.items.filter(i => ids.includes(i.siteId))); return Math.abs(r.score - all.score) < 1e-9; });
+  const roll = await page.evaluate(() => { const r = regionStats('reg_central'); const ids = regionSites('reg_central').map(s => s.id); const all = stats(DB.items.filter(i => ids.includes(i.siteId))); return Math.abs(r.score - all.score) < 1e-9; });
   check('Region score = all its plants combined (automatic roll-up)', roll);
   check('Activity log records the actions', await page.evaluate(() => DB.audit.some(a => a.what.includes('Approved')) && DB.audit.some(a => a.what.includes('Created login'))));
   await page.click('[data-nav="settings"]'); await shot('10_settings');
@@ -163,10 +166,10 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   await page.click('[data-nav="settings"]'); await page.click('[data-set-tab="divisions"]');
   await page.fill('[data-div-new]', 'Latin America'); await page.click('[data-div-add="1"]');
   check('Director adds a division', await page.evaluate(() => DB.divisions.includes('Latin America')));
-  await page.evaluate(() => { region('reg_na').division = 'Tortilla'; save(); }); await page.click('[data-set-tab="divisions"]');
+  await page.evaluate(() => { region('reg_central').division = 'Tortilla'; save(); }); await page.click('[data-set-tab="divisions"]');
   const ti = await page.evaluate(() => DB.divisions.indexOf('Tortilla'));
   await page.fill(`[data-div-name="${ti}"]`, 'Tortilla & Flatbread'); await page.click(`[data-div-save="${ti}"]`);
-  check('Director renames a division -> regions and their plants follow', await page.evaluate(() => region('reg_na').division === 'Tortilla & Flatbread' && siteDiv(site('s1100')) === 'Tortilla & Flatbread'));
+  check('Director renames a division -> regions and their plants follow', await page.evaluate(() => region('reg_central').division === 'Tortilla & Flatbread' && siteDiv(site('s1100')) === 'Tortilla & Flatbread'));
   const li = await page.evaluate(() => DB.divisions.indexOf('Latin America')); await page.click(`[data-div-del="${li}"]`);
   check('Director deletes a division', await page.evaluate(() => !DB.divisions.includes('Latin America')));
   // pillars & Bronze items
@@ -191,8 +194,8 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   check('Director adds a region', !!newReg);
   await page.click(`[data-region-edit="${newReg}"]`); await page.fill('[data-r="name"]', 'LATAM'); await page.click(`[data-save-region="${newReg}"]`);
   check('Director renames a region', await page.evaluate(id => region(id).name === 'LATAM', newReg));
-  await page.click('[data-del-region="reg_na"]');
-  check('Region with sites cannot be deleted (must move sites first)', await page.evaluate(() => !!region('reg_na')));
+  await page.click('[data-del-region="reg_central"]');
+  check('Region with sites cannot be deleted (must move sites first)', await page.evaluate(() => !!region('reg_central')));
   await page.click(`[data-del-region="${newReg}"]`);
   check('Empty region deleted', await page.evaluate(id => !region(id), newReg));
   // export
@@ -200,7 +203,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-export-sites="overview"]')]);
   check('Export to Excel downloads a CSV', dl.suggestedFilename().endsWith('.csv'));
   // regional: add plant by city search, then delete it; delete a login
-  await login('rm.na');
+  await login('rm.central');
   await page.click('[data-nav="sites"]'); await page.click('[data-site-edit="new"]');
   await page.fill('[data-s="number"]', '5600'); await page.fill('[data-geo-q="site"]', 'Monterrey'); await page.click('[data-geo="site"]'); await page.waitForTimeout(300);
   await page.click('[data-geo-pick="site"]'); await page.fill('[data-s="targetDate"]', '2027-06-30'); await page.click('[data-save-site="new"]');
@@ -226,7 +229,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   check('No JavaScript errors (v2)', errors.length === 0, errors.join(' | '));
   // ================= v3: region -> plant connection, division chosen on the region
   await login('director'); await page.click('[data-nav="regions"]');
-  check('Demo has North America, Canada and Europe regions', await page.evaluate(() => ['North America', 'Canada', 'Europe'].every(n => DB.regions.some(r => r.name === n))));
+  check('Demo has North America, Canada and Europe continents with regions inside', await page.evaluate(() => ['North America', 'Canada', 'Europe'].every(n => DB.continents.some(c => c.name === n)) && DB.regions.filter(r => continent(r.continentId)?.name === 'North America').length === 3));
   await page.click('[data-region-edit="new"]');
   await page.fill('[data-r="name"]', 'Mexico'); await page.selectOption('[data-r="division"]', 'Tortilla & Flatbread'); await page.fill('[data-r="area"]', 'Nuevo León'); await page.click('[data-save-region="new"]');
   const mx = await page.evaluate(() => DB.regions.find(r => r.name === 'Mexico'));
@@ -237,7 +240,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   check('Plant added to the region inherits its division', await page.evaluate(() => { const x = DB.sites.find(z => z.number === '7100'); return x && x.regionId === DB.regions.find(r => r.name === 'Mexico').id && siteDiv(x) === 'Tortilla & Flatbread'; }));
   await page.click(`[data-region-edit="${mx.id}"]`); await page.selectOption('[data-r="division"]', 'Dry Mix / Frozen'); await page.click(`[data-save-region="${mx.id}"]`);
   check('Changing the region division moves all its plants', await page.evaluate(() => siteDiv(DB.sites.find(z => z.number === '7100')) === 'Dry Mix / Frozen'));
-  const ca = await page.evaluate(() => DB.regions.find(r => r.name === 'Canada').id);
+  const ca = await page.evaluate(() => DB.regions.find(r => continent(r.continentId)?.name === 'Canada').id);
   await page.evaluate(() => go('sites')); await page.click(`[data-site-edit="${await page.evaluate(() => DB.sites.find(z => z.number === '7100').id)}"]`);
   await page.selectOption('[data-s="regionId"]', ca);
   check('Moving a plant shows the new region division at once', (await page.locator('[data-div-note]').innerText()).length > 0);
@@ -246,7 +249,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   await page.evaluate(() => go('regions')); await page.waitForTimeout(1100); await shot('15_regions_manage');
   check('No JavaScript errors (v3)', errors.length === 0, errors.join(' | '));
   // ================= v4: creating a plant creates its unique CI manager login with name + email
-  await login('rm.na'); await page.click('[data-nav="sites"]'); await page.click('[data-site-edit="new"]');
+  await login('rm.central'); await page.click('[data-nav="sites"]'); await page.click('[data-site-edit="new"]');
   await page.fill('[data-s="number"]', '7200'); await page.fill('[data-s="name"]', 'Houston, TX'); await page.fill('[data-s="lat"]', '29.76'); await page.fill('[data-s="lon"]', '-95.37');
   await page.fill('[data-ci="name"]', 'Jordan Smith'); await page.fill('[data-ci="email"]', 'bad-email'); await page.click('[data-save-site="new"]');
   check('Invalid email is refused (plant not created)', await page.evaluate(() => !DB.sites.some(z => z.number === '7200')));
@@ -254,7 +257,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   const newU = await page.locator('[data-new-user]').innerText(), newPw = await page.locator('[data-new-pw]').innerText();
   check('Plant created -> unique login ci.7200 with temporary password shown', newU === 'ci.7200' && newPw.length === 10);
   check('Login stores name, email (lowercase), phone, title, plant and region', await page.evaluate(() => { const u = DB.users.find(z => z.username === 'ci.7200'); const x = DB.sites.find(z => z.number === '7200');
-    return u.name === 'Jordan Smith' && u.email === 'jordan.smith@example.com' && u.phone === '555-0100' && u.title === 'CI Manager' && u.siteId === x.id && u.regionId === 'reg_na' && u.mustChange; }));
+    return u.name === 'Jordan Smith' && u.email === 'jordan.smith@example.com' && u.phone === '555-0100' && u.title === 'CI Manager' && u.siteId === x.id && u.regionId === 'reg_central' && u.mustChange; }));
   await page.click('#modal-root [data-close]');
   await page.click('[data-site-edit="new"]'); await page.fill('[data-s="number"]', '7300'); await page.fill('[data-s="name"]', 'Austin, TX');
   await page.fill('[data-ci="name"]', 'Someone Else'); await page.fill('[data-ci="email"]', 'jordan.smith@example.com'); await page.click('[data-save-site="new"]');
@@ -268,6 +271,54 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   check('…and lands on plant 7200 with the plant team shown', (await page.locator('main h2').first().innerText()).includes('7200') && (await page.locator('main').innerText()).includes('Jordan Smith'));
   await page.waitForTimeout(1100); await shot('16_new_plant_ci');
   check('No JavaScript errors (v4)', errors.length === 0, errors.join(' | '));
+  // ================= v5: continents
+  await login('director'); await page.click('[data-nav="regions"]');
+  await page.click('[data-continent-edit="new"]'); await page.fill('[data-c="name"]', 'Latin America'); await page.click('[data-save-continent="new"]');
+  const la = await page.evaluate(() => DB.continents.find(c => c.name === 'Latin America')?.id);
+  check('Director creates a continent', !!la);
+  await page.click(`[data-region-edit="new"][data-cont="${la}"]`);
+  check('“Add region” inside a continent presets that continent', await page.inputValue('[data-r="continentId"]') === la);
+  await page.fill('[data-r="name"]', 'Mexico North'); await page.click('[data-save-region="new"]');
+  const mxn = await page.evaluate(() => DB.regions.find(r => r.name === 'Mexico North'));
+  check('Region created inside the continent', mxn && mxn.continentId === la);
+  await page.click(`[data-del-continent="${la}"]`);
+  check('Continent with regions cannot be deleted', await page.evaluate(id => !!continent(id), la));
+  await page.click(`[data-del-region="${mxn.id}"]`); await page.click(`[data-del-continent="${la}"]`);
+  check('Empty continent deleted', await page.evaluate(id => !continent(id), la));
+  await page.click(`[data-region-edit="reg_west"]`); await page.selectOption('[data-r="continentId"]', 'con_ca'); await page.click('[data-save-region="reg_west"]');
+  check('Region moved to another continent (with its plants)', await page.evaluate(() => continentSites('con_ca').some(s => s.number === '3100')));
+  await page.click(`[data-region-edit="reg_west"]`); await page.selectOption('[data-r="continentId"]', 'con_na'); await page.click('[data-save-region="reg_west"]');
+  check('Continent score = all its plants combined', await page.evaluate(() => { const ids = continentSites('con_na').map(s => s.id); return Math.abs(continentStats('con_na').score - stats(DB.items.filter(i => ids.includes(i.siteId))).score) < 1e-9; }));
+  await page.waitForTimeout(800); await shot('17_continents_regions');
+  check('No JavaScript errors (v5)', errors.length === 0, errors.join(' | '));
+  // ================= v6: several regional managers in one continent / one manager over several regions
+  await login('director'); await page.click('[data-nav="users"]');
+  const mkRegional = async (name, email, regions) => {
+    await page.click('[data-user-edit="new"]'); await page.fill('[data-u="name"]', name); await page.fill('[data-u="email"]', email);
+    await page.selectOption('[data-u="role"]', 'regional'); for (const r of regions) await page.check(`[data-u-region="${r}"]`);
+    await page.click('[data-save-user="new"]'); const u = await page.locator('[data-new-user]').innerText(), p = await page.locator('[data-new-pw]').innerText();
+    await page.click('#modal-root [data-close]'); return [u, p]; };
+  const [eastU, eastP] = await mkRegional('Riley East', 'riley.east@example.com', ['reg_east']);
+  const [multiU, multiP] = await mkRegional('Casey Multi', 'casey.multi@example.com', ['reg_central', 'reg_west']);
+  check('Two more regional managers in North America (East; Central + West)', await page.evaluate(() => DB.users.filter(u => u.role === 'regional' && u.active && u.regionIds.some(id => continent(region(id)?.continentId)?.name === 'North America')).length === 3));
+  await page.click('[data-user-edit="new"]'); await page.fill('[data-u="name"]', 'No Region'); await page.fill('[data-u="email"]', 'noregion@example.com'); await page.selectOption('[data-u="role"]', 'regional'); await page.click('[data-save-user="new"]');
+  check('Regional login needs at least one region', await page.evaluate(() => !DB.users.some(u => u.email === 'noregion@example.com')));
+  await page.click('#modal-root [data-close]');
+  await page.click('[data-nav="regions"]');
+  check('Central shows both of its managers (shared region)', (await page.locator('main tr', { hasText: 'Central' }).first().innerText()).includes('Casey Multi') && (await page.locator('main tr', { hasText: 'Central' }).first().innerText()).includes('Regional Manager – Central'));
+  await login(multiU, multiP); await page.fill('[data-p="a"]', 'multi999'); await page.fill('[data-p="b"]', 'multi999'); await page.click('[data-save-pw]');
+  check('Multi-region manager gets a region switcher with exactly their regions', await page.locator('[data-region-pick] option').count() === 2);
+  check('…sees Central and West plants, not East', await page.evaluate(() => canSeeSite(site('s1200')) && canSeeSite(site('s3100')) && !canSeeSite(site('s1400'))));
+  await page.selectOption('[data-region-pick]', 'reg_west'); await page.waitForTimeout(300);
+  check('…switching shows the West regional scorecard', (await page.locator('main h2').first().innerText()).includes('West'));
+  await page.click('[data-nav="sites"]'); await page.click('[data-site-edit="new"]');
+  check('…can add a plant to either of their regions', !(await page.locator('[data-s="regionId"]').isDisabled()) && await page.locator('[data-s="regionId"] option').count() === 2);
+  await page.click('#modal-root [data-close]');
+  await login(eastU, eastP); await page.fill('[data-p="a"]', 'east9999'); await page.fill('[data-p="b"]', 'east9999'); await page.click('[data-save-pw]');
+  check('East manager sees only East', (await page.locator('main h2').first().innerText()).includes('East') && await page.evaluate(() => !canSeeSite(site('s1200'))));
+  check('No JavaScript errors (v6)', errors.length === 0, errors.join(' | '));
+
+
 
 
 
