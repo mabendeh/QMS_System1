@@ -255,7 +255,7 @@ function load() {
 }
 function migrate() {             /* bring older saved data up to the current model */
   DB.divisions = DB.divisions || [...DEFAULT_DIVISIONS];
-  DB.settings = Object.assign({approvalRequired: true, weather: true, hq: {name: "San Antonio, TX (HQ)", lat: 29.42, lon: -98.49}}, DB.settings || {});
+  DB.settings = Object.assign({approvalRequired: true, approver: "regional", weather: true, hq: {name: "San Antonio, TX (HQ)", lat: 29.42, lon: -98.49}}, DB.settings || {});
   DB.history = DB.history || [];
   if (!DB.continents) { DB.continents = []; DB.regions.forEach(r => { const c = {id: uid("con"), name: r.name, notes: ""}; DB.continents.push(c); r.continentId = c.id; }); }
   DB.items.forEach(it => { if (it.link === undefined) it.link = ""; });
@@ -294,7 +294,7 @@ function itemsForSite(siteId, demoLevel = 0, seedNo = 1) {
   });
 }
 function freshData(withDemo) {
-  const d = {version: 2, company: SEED.company, settings: {approvalRequired: true, demo: withDemo, weather: true, hq: {name: "San Antonio, TX (HQ)", lat: 29.42, lon: -98.49}},
+  const d = {version: 2, company: SEED.company, settings: {approvalRequired: true, approver: "regional", demo: withDemo, weather: true, hq: {name: "San Antonio, TX (HQ)", lat: 29.42, lon: -98.49}},
              divisions: [...DEFAULT_DIVISIONS], pillars: SEED.pillars.map(p => ({...p})), template: SEED.template.map(t => ({...t})),
              continents: (SEED.continents || []).map(c => ({...c})), regions: [], sites: [], users: [], items: [], audit: [], history: []};
   SEED.regions.forEach(r => d.regions.push({...r}));
@@ -377,7 +377,11 @@ const inMyRegions = rid => myRegions().includes(rid);
 function canSeeSite(s) { if (!ME || !s) return false; return ME.role === "global" || (ME.role === "regional" && inMyRegions(s.regionId)) || ((ME.role === "ci" || ME.role === "lead") && s.id === ME.siteId); }
 function canEditItems(s) { return canSeeSite(s) && ME.role !== "lead"; }
 function canApprove(it) { const s = site(it.siteId); if (!canSeeSite(s)) return false;
-  return ME.role === "global" || ME.role === "regional" || (ME.role === "lead" && (ME.pillars || []).includes(it.pillar)); }
+  const ap = DB.settings.approver || "regional";
+  return ME.role === "global" || (ME.role === "regional" && ap !== "lead") || (ME.role === "lead" && ap !== "regional" && (ME.pillars || []).includes(it.pillar)); }
+const APPROVER_LABEL = {regional: "Regional Manager", lead: "Pillar Lead", either: "Regional Manager or Pillar Lead"};
+const approverText = () => APPROVER_LABEL[DB.settings.approver || "regional"];
+function canEditRegion(rid) { return ME.role === "global" || (ME.role === "regional" && (rid === "new" || inMyRegions(rid))); }
 function canManageSite(s) { return ME.role === "global" || (ME.role === "regional" && s && inMyRegions(s.regionId)); }
 function canManageUser(u) { if (ME.role === "global") return true;
   if (ME.role !== "regional") return false;
@@ -533,7 +537,7 @@ function navItems() {
   const q = approvalsQueue().length, b = q ? `<span class="badge">${q}</span>` : "";
   const m = {
     global: [["overview", "🌐", "Global overview"], ["continent", "🌎", "Continents"], ["regions", "🗺️", "Continents & regions"], ["plant", "🏭", "Plant scorecard"], ["approvals", "✅", "Approvals" + b], ["sites", "📍", "Sites"], ["users", "👥", "Users & logins"], ["settings", "⚙️", "Settings"]],
-    regional: [["region", "🗺️", "My region"], ["plant", "🏭", "Plant scorecard"], ["approvals", "✅", "Approvals" + b], ["sites", "📍", "Sites"], ["users", "👥", "Users & logins"]],
+    regional: [["region", "🗺️", "My region"], ["regions", "🧭", "Regions & plants"], ["plant", "🏭", "Plant scorecard"], ["approvals", "✅", "Approvals" + b], ["sites", "📍", "Sites"], ["users", "👥", "Users & logins"]],
     ci: [["plant", "🏭", "My plant"], ["items", "📋", "Action items"]],
     lead: [["approvals", "✅", "My approvals" + b], ["plant", "🏭", "Plant scorecard"]],
   };
@@ -633,18 +637,20 @@ function vContinent(cid) {
       <div class="card"><h3>Continent readiness over time</h3>${trendChart(historyOf(h => h.continents ? h.continents[cid] : null))}</div></div>`;
 }
 function vRegions() {
-  const g = ME.role === "global";
+  const g = ME.role === "global", rm = ME.role === "regional";
   const regRow = r => `<tr><td><b>${esc(r.name)}</b></td><td>${r.division ? esc(r.division) : `<span class="pill st-risk">Choose division</span>`}</td><td class="small">${esc(r.area || "")}</td>
       <td>${DB.sites.filter(x => x.regionId === r.id).map(x => esc(x.number)).join(", ") || `<span class="muted">none yet</span>`}</td><td>${esc(DB.users.filter(u => u.role === "regional" && userRegions(u).includes(r.id) && u.active).map(u => u.name).join(", ") || "—")}</td>
-      <td class="right nowrap"><button class="btn sm primary" data-add-site-region="${r.id}">＋ Add plant</button> <button class="btn sm" data-region-edit="${r.id}">✏️ Edit</button> <button class="btn sm bad" data-del-region="${r.id}">Delete</button></td></tr>`;
+      <td class="right nowrap">${canEditRegion(r.id) ? `<button class="btn sm primary" data-add-site-region="${r.id}">＋ Add plant</button> <button class="btn sm" data-region-edit="${r.id}">✏️ Edit</button> <button class="btn sm bad" data-del-region="${r.id}">Delete</button>` : ""}</td></tr>`;
   const orphans = DB.regions.filter(r => !continent(r.continentId));
-  return header("Continents & regions", "Continent → Region → Plant. Create a continent, add its regions (each with a division), then add plants to each region.",
-      g ? `<button class="btn" data-continent-edit="new">＋ Create continent</button><button class="btn primary" data-region-edit="new">＋ Create region</button>` : "") +
-    (DB.continents || []).map(c => { const regs = DB.regions.filter(r => r.continentId === c.id); const st = continentStats(c.id);
+  const conts = g ? (DB.continents || []) : (DB.continents || []).filter(c => DB.regions.some(r => r.continentId === c.id && inMyRegions(r.id)));
+  return header(g ? "Continents & regions" : "Regions & plants", g ? "Continent → Region → Plant. Create a continent, add its regions (each with a division), then add plants to each region."
+      : "Create a region, then add its plants. New regions you create are added to your login.",
+      g ? `<button class="btn" data-continent-edit="new">＋ Create continent</button><button class="btn primary" data-region-edit="new">＋ Create region</button>` : `<button class="btn primary" data-region-edit="new">＋ Create region</button>`) +
+    conts.map(c => { const regs = DB.regions.filter(r => r.continentId === c.id && (g || inMyRegions(r.id))); const st = continentStats(c.id);
       return `<div class="card" style="margin-bottom:16px"><div class="toolbar" style="margin-bottom:6px"><h3 style="margin:0;font-size:18px">🌎 ${esc(c.name)}</h3><span class="muted">${regs.length} regions · ${continentSites(c.id).length} plants · ${fmtPct(st.score)}</span><div style="flex:1"></div>
-        <button class="btn sm" data-open-continent="${c.id}">Open overview</button>${g ? `<button class="btn sm primary" data-region-edit="new" data-cont="${c.id}">＋ Add region</button><button class="btn sm" data-continent-edit="${c.id}">✏️ Edit</button><button class="btn sm bad" data-del-continent="${c.id}">Delete</button>` : ""}</div>
+        ${g ? `<button class="btn sm" data-open-continent="${c.id}">Open overview</button>` : ""}${g || rm ? `<button class="btn sm primary" data-region-edit="new" data-cont="${c.id}">＋ Add region</button>` : ""}${g ? `<button class="btn sm" data-continent-edit="${c.id}">✏️ Edit</button><button class="btn sm bad" data-del-continent="${c.id}">Delete</button>` : ""}</div>
         ${regs.length ? `<table><tr><th>Region</th><th>Division</th><th>Area</th><th>Plants</th><th>Regional manager(s)</th><th></th></tr>${regs.map(regRow).join("")}</table>` : `<div class="empty">No regions yet — click “＋ Add region”.</div>`}</div>`; }).join("") +
-    (orphans.length ? `<div class="card"><h3>Regions without a continent</h3><table><tr><th>Region</th><th>Division</th><th>Area</th><th>Plants</th><th>Regional manager(s)</th><th></th></tr>${orphans.map(regRow).join("")}</table></div>` : "");
+    (g && orphans.length ? `<div class="card"><h3>Regions without a continent</h3><table><tr><th>Region</th><th>Division</th><th>Area</th><th>Plants</th><th>Regional manager(s)</th><th></th></tr>${orphans.map(regRow).join("")}</table></div>` : "");
 }
 function continentModal(id) {
   if (ME.role !== "global") return;
@@ -738,7 +744,8 @@ const approvalTag = it => it.approval === "Approved" ? `<span class="pill ap-ok"
 function vApprovals() {
   const q = approvalsQueue();
   const recent = DB.items.filter(it => it.approval === "Approved" && canApprove(it)).sort((a, b) => (b.approvedAt || "").localeCompare(a.approvedAt || "")).slice(0, 8);
-  return header(ME.role === "lead" ? "My approvals" : "Approvals", ME.role === "lead" ? `Completed items for your pillars (${esc((ME.pillars || []).join(", "))}) waiting for your sign-off` : "Completed items waiting for pillar-lead sign-off") +
+  return header(ME.role === "lead" ? "My approvals" : "Approvals", (ME.role === "lead" ? (DB.settings.approver === "regional" || !DB.settings.approver ? "Completions are approved by your Regional Manager (see Settings)" : `Completed items for your pillars (${esc((ME.pillars || []).join(", "))}) waiting for your sign-off`)
+      : `CI manager completions waiting for sign-off · approver: ${esc(approverText())}`)) +
     `<div class="card">${q.length ? `<table><tr><th>Site</th><th>Item</th><th>Action item & evidence</th><th>Owner</th><th></th></tr>${q.map(it => { const s = site(it.siteId);
       return `<tr><td class="nowrap">${esc(s.number)} · ${esc(s.name)}</td><td class="nowrap"><b>${esc(it.code)}</b></td><td>${esc(it.text)}<div class="muted small">${esc(it.notes || "No evidence note")}${it.link ? ` · <a href="${esc(it.link)}" target="_blank" rel="noopener">🔗 evidence</a>` : ""}</div></td><td>${esc(it.owner)}</td>
       <td class="nowrap right"><button class="btn sm good" data-approve="${it.id}">✓ Approve</button> <button class="btn sm bad" data-reject="${it.id}">Send back</button></td></tr>`; }).join("")}</table>`
@@ -770,7 +777,8 @@ function vSettings() {
     const hq = DB.settings.hq || {};
     body = `<div class="grid g2"><div class="card"><h3>Company</h3><label>Company name</label><input type="text" data-company value="${esc(DB.company)}">
       <h3 style="margin-top:18px">Scoring rule</h3>
-      <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" data-setting="approvalRequired" ${DB.settings.approvalRequired ? "checked" : ""}> An item counts as complete only after pillar-lead approval</label>
+      <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" data-setting="approvalRequired" ${DB.settings.approvalRequired ? "checked" : ""}> An item counts as complete only after approval</label>
+      <label>Who approves a CI Manager’s completed item</label><select data-approver>${Object.entries(APPROVER_LABEL).map(([k, l]) => `<option value="${k}" ${k === (DB.settings.approver || "regional") ? "selected" : ""}>${l}</option>`).join("")}</select>
       <p class="hint">Score = (Complete + 0.5 × In progress) ÷ items. When approval is required, a completed item waiting for approval counts as in progress.</p></div>
       <div class="card"><h3>Corporate location & weather</h3>
       <label>Corporate location name</label><input type="text" data-hq="name" value="${esc(hq.name || "")}">
@@ -897,7 +905,7 @@ function saveSite(id) {
   save(); closeModal(); render(); toast("Site saved");
 }
 function regionModal(id, presetCont) {
-  if (ME.role !== "global") return;
+  if (!canEditRegion(id)) return toast("Not allowed");
   const r = id === "new" ? {name: "", division: "", area: "", notes: "", continentId: presetCont || (DB.continents || [])[0]?.id} : region(id);
   const mgrs = id === "new" ? [] : DB.users.filter(u => u.role === "regional" && userRegions(u).includes(id) && u.active);
   modal(id === "new" ? "Create region" : `Edit region · ${esc(r.name)}`,
@@ -906,6 +914,9 @@ function regionModal(id, presetCont) {
      <div><label>Division</label><select data-r="division"><option value="">— choose —</option>${divisions().map(d => `<option ${d === r.division ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></div></div>
      <label>Area / countries covered</label><input type="text" data-r="area" value="${esc(r.area || "")}" placeholder="e.g. Ontario, Quebec, British Columbia">
      <label>Notes</label><textarea rows="2" data-r="notes">${esc(r.notes || "")}</textarea>
+     ${id === "new" && ME.role === "global" ? `<h3 style="margin-top:16px">Regional Manager login <span class="muted small">(optional — fill in to create it now)</span></h3>
+     <div class="two"><div><label>Full name</label><input type="text" data-rm="name" placeholder="e.g. Alex Morgan"></div><div><label>Email</label><input type="text" data-rm="email" placeholder="name@company.com"></div>
+     <div><label>Phone (optional)</label><input type="text" data-rm="phone"></div><div><label>Job title</label><input type="text" data-rm="title" value="Regional Manager"></div></div>` : ""}
      <p class="hint">Every plant in this region takes this division. ${id === "new" ? "After saving, add plants with “＋ Add plant”." : `Plants: ${DB.sites.filter(x => x.regionId === id).length} · Regional manager login(s): ${esc(mgrs.map(u => u.name).join(", ") || "none yet — add one under Users & logins")}`}</p>`,
     `<button class="btn" data-close>Cancel</button><button class="btn primary" data-save-region="${id}">Save</button>`);
 }
@@ -1067,7 +1078,7 @@ document.addEventListener("click", e => {
     else { $('[data-hq="lat"]').value = (+d.lat).toFixed(2); $('[data-hq="lon"]').value = (+d.lon).toFixed(2); $('[data-hq="name"]').value = d.name; }
     $(`[data-geo-res="${pre}"]`).innerHTML = `<div class="small" style="margin-top:6px;color:var(--green)">✓ ${esc(d.name)} selected</div>`; return; }
   if (d.delSite) return deleteSite(d.delSite);
-  if (d.delRegion) { if (ME.role !== "global") return; const r = region(d.delRegion); const n = DB.sites.filter(x => x.regionId === r.id).length;
+  if (d.delRegion) { if (!canEditRegion(d.delRegion)) return toast("Not allowed"); const r = region(d.delRegion); const n = DB.sites.filter(x => x.regionId === r.id).length;
     if (n) return toast(`Move or delete the ${n} site(s) in ${r.name} first`);
     if (!confirm(`Delete region ${r.name}?`)) return; DB.regions = DB.regions.filter(x => x.id !== r.id);
     DB.users.forEach(u => { if (u.role === "regional" && userRegions(u).includes(r.id)) { u.regionIds = userRegions(u).filter(x => x !== r.id); u.regionId = u.regionIds[0] || ""; if (!u.regionIds.length) u.active = false; } }); log(`Deleted region ${r.name}`); save(); return render(); }
@@ -1100,10 +1111,18 @@ document.addEventListener("click", e => {
   if (d.siteEdit) return siteModal(d.siteEdit);
   if (d.saveSite) return saveSite(d.saveSite);
   if (d.regionEdit) return regionModal(d.regionEdit, d.cont);
-  if (d.saveRegion) { if (ME.role !== "global") return toast("Not allowed"); const g = k => $(`#modal-root [data-r="${k}"]`).value.trim(); const name = g("name"); if (!name) return toast("Region name required");
+  if (d.saveRegion) { if (!canEditRegion(d.saveRegion)) return toast("Not allowed"); const g = k => $(`#modal-root [data-r="${k}"]`).value.trim(); const name = g("name"); if (!name) return toast("Region name required");
     if (DB.regions.some(r => r.name.toLowerCase() === name.toLowerCase() && r.continentId === g("continentId") && r.id !== d.saveRegion)) return toast("That continent already has a region with this name");
     const rec = {name, division: g("division"), area: g("area"), notes: g("notes"), continentId: g("continentId")}; if (!rec.continentId) return toast("Create a continent first");
-    if (d.saveRegion === "new") { const r = {id: uid("reg"), ...rec}; DB.regions.push(r); log(`Created region ${name}`); save(); closeModal(); render(); return toast(`${name} created — now add its plants`); }
+    const rmv = k => ($(`#modal-root [data-rm="${k}"]`)?.value || "").trim(), rmName = rmv("name"), rmEmail = rmv("email").toLowerCase();
+    if (d.saveRegion === "new" && (rmName || rmEmail)) { if (!rmName) return toast("Regional Manager: full name required"); if (!validEmail(rmEmail)) return toast("Regional Manager: enter a valid email");
+      if (DB.users.some(u => (u.email || "").toLowerCase() === rmEmail)) return toast("That email already has a login"); }
+    if (d.saveRegion === "new") { const r = {id: uid("reg"), ...rec}; DB.regions.push(r);
+      if (rmName && ME.role === "global") { const pw = tempPassword(), salt = uid("s");
+        const u = {id: uid("u"), name: rmName, email: rmEmail, phone: rmv("phone"), title: rmv("title") || "Regional Manager", username: uniqueUsername("rm." + name.toLowerCase().replace(/[^a-z0-9]+/g, "")), role: "regional",
+                   regionId: r.id, regionIds: [r.id], siteId: "", pillars: [], salt, pw: hashPw(pw, salt), active: true, mustChange: true};
+        DB.users.push(u); log(`Created region ${name} and login ${u.username} (Regional Manager)`); save(); render(); return welcomeModal(u, pw); }
+      if (ME.role === "regional") { ME.regionIds = [...userRegions(ME), r.id]; ME.regionId = ME.regionIds[0]; } log(`Created region ${name}`); save(); closeModal(); render(); return toast(`${name} created — now add its plants`); }
     Object.assign(region(d.saveRegion), rec); log(`Edited region ${name}`); save(); closeModal(); render(); return toast("Region saved"); }
   if (d.addSiteRegion) return siteModal("new", d.addSiteRegion);
   if (d.copyLogin) { (navigator.clipboard ? navigator.clipboard.writeText(d.text) : Promise.reject()).then(() => toast("Copied"), () => toast("Select and copy the details shown")); return; }
@@ -1133,6 +1152,7 @@ document.addEventListener("change", e => {
   if (t.matches("[data-region-pick]")) return go("region", t.value);
   if (t.matches("[data-continent-pick]")) return go("continent", t.value);
   if (t.matches("[data-f]")) { ITEM_FILTER[t.dataset.f] = t.value; return go("items", VIEW.arg); }
+  if (t.matches("[data-approver]") && ME.role === "global") { DB.settings.approver = t.value; log(`Approver = ${APPROVER_LABEL[t.value]}`); save(); return render(); }
   if (t.matches("[data-setting]") && ME.role === "global") { DB.settings[t.dataset.setting] = t.checked; log(`Setting ${t.dataset.setting} = ${t.checked}`); save(); return render(); }
   if (t.matches("[data-company]") && ME.role === "global") { DB.company = t.value.trim() || DB.company; save(); return render(); }
   if (t.matches('[data-act="import"]') && ME.role === "global") { const f = t.files[0]; if (!f) return; const rd = new FileReader();

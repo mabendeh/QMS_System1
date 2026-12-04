@@ -31,10 +31,14 @@ def template(src):
     return out
 
 
+NA_REGION = {"1100": "reg_central", "1200": "reg_central", "1600": "reg_central", "2900": "reg_central",
+             "1400": "reg_east", "2800": "reg_east", "3100": "reg_west"}  # demo layout: rename / move freely in the app
+
+
 def seed(src):
     sites = []
     for sid, num, name, country, mgr, lat, lon, lvl in NA_SITES:
-        sites.append({"id": sid, "number": num, "name": name, "country": country, "manager": mgr, "regionId": "reg_na",
+        sites.append({"id": sid, "number": num, "name": name, "country": country, "manager": mgr, "regionId": NA_REGION.get(num, "reg_central"),
                       "lat": lat, "lon": lon, "demoLevel": lvl})
     for sid, num, name, country, mgr, lat, lon, lvl in EXAMPLE_EU:
         sites.append({"id": sid, "number": num, "name": name, "country": country, "manager": mgr, "regionId": "reg_eu",
@@ -44,9 +48,13 @@ def seed(src):
               "email": f"{un}@example.com", "phone": "", "title": titles[ro], "password": "demo123"} for i, n, un, ro, rg, si, pl, lb in USERS]
     return {"company": "C.H. Guenther & Son", "pillars": [{"code": c, "name": n} for c, n in PILLARS],
             "template": template(src),
-            "regions": [{"id": "reg_na", "name": "North America", "division": "", "area": "United States", "notes": ""},
-                        {"id": "reg_ca", "name": "Canada", "division": "", "area": "Canada", "notes": ""},
-                        {"id": "reg_eu", "name": "Europe", "division": "Europe", "area": "Example plants (demo)", "notes": ""}],
+            "continents": [{"id": "con_na", "name": "North America", "notes": ""}, {"id": "con_ca", "name": "Canada", "notes": ""},
+                           {"id": "con_eu", "name": "Europe", "notes": ""}],
+            "regions": [{"id": "reg_central", "continentId": "con_na", "name": "Central", "division": "", "area": "Texas (example region)", "notes": ""},
+                        {"id": "reg_east", "continentId": "con_na", "name": "East", "division": "", "area": "South Carolina, New Jersey (example region)", "notes": ""},
+                        {"id": "reg_west", "continentId": "con_na", "name": "West", "division": "", "area": "Utah (example region)", "notes": ""},
+                        {"id": "reg_ca1", "continentId": "con_ca", "name": "Canada Region 1", "division": "", "area": "Example region", "notes": ""},
+                        {"id": "reg_eu", "continentId": "con_eu", "name": "Europe Region 1", "division": "Europe", "area": "Example plants (demo)", "notes": ""}],
             "sites": sites, "users": users}
 
 

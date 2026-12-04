@@ -84,6 +84,8 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   check('CI manager cannot see another plant', await page.evaluate(() => !canSeeSite(site('s1100'))));
   await shot('07_ci_items');
 
+  check('Default approver is the Regional Manager (lead cannot approve)', await page.evaluate(() => DB.settings.approver === 'regional'));
+  await page.evaluate(() => { DB.settings.approver = 'either'; save(); });   // the lead tests below use 'either'
   // ---------- pillar lead: approve / send back
   await login('lead.1200');
   check('Pillar lead lands on My approvals', (await text('main h2')).includes('My approvals'));
@@ -317,6 +319,44 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   await login(eastU, eastP); await page.fill('[data-p="a"]', 'east9999'); await page.fill('[data-p="b"]', 'east9999'); await page.click('[data-save-pw]');
   check('East manager sees only East', (await page.locator('main h2').first().innerText()).includes('East') && await page.evaluate(() => !canSeeSite(site('s1200'))));
   check('No JavaScript errors (v6)', errors.length === 0, errors.join(' | '));
+  // ================= v7: regional manager creates a region, adds a plant in it, approves CI completion
+  await page.evaluate(() => { DB.settings.approver = 'regional'; save(); });
+  await login(eastU, 'east9999');
+  await page.click('[data-nav="regions"]');
+  check('Regional manager has a Regions & plants page with only their regions', (await text('main h2')).includes('Regions & plants') && !(await page.locator('main').innerText()).includes('Central'));
+  await page.click('main .toolbar [data-region-edit="new"], main [data-region-edit="new"] >> nth=0');
+  await page.fill('[data-r="name"]', 'Southeast'); await page.fill('[data-r="area"]', 'Georgia, Florida'); await page.click('[data-save-region="new"]');
+  const se = await page.evaluate(() => DB.regions.find(r => r.name === 'Southeast')?.id);
+  check('Regional manager created region Southeast and it was added to their login', !!se && await page.evaluate(id => myRegions().includes(id) && DB.users.find(u => u.id === ME.id).regionIds.includes(id), se));
+  await page.click(`[data-add-site-region="${se}"]`);
+  check('Add plant opens with Southeast preselected', (await page.locator('[data-s="regionId"]').inputValue()) === se);
+  await page.fill('[data-s="number"]', '5500'); await page.fill('[data-s="name"]', 'Atlanta, GA'); await page.fill('[data-s="lat"]', '33.75'); await page.fill('[data-s="lon"]', '-84.39');
+  await page.fill('[data-ci="name"]', 'Jordan Atl'); await page.fill('[data-ci="email"]', 'jordan.atl@example.com');
+  await page.click('[data-save-site="new"]');
+  const ciU = await page.locator('[data-new-user]').innerText(), ciP = await page.locator('[data-new-pw]').innerText(); await page.click('#modal-root [data-close]');
+  check('Plant 5500 is in Southeast with its own CI login', await page.evaluate(() => { const s = DB.sites.find(x => x.number === '5500'); return s && region(s.regionId).name === 'Southeast' && DB.users.some(u => u.siteId === s.id && u.role === 'ci'); }));
+  check('Regional manager cannot edit a region that is not theirs', await page.evaluate(() => !canEditRegion('reg_central')));
+  await login(ciU, ciP); await page.fill('[data-p="a"]', 'atl12345'); await page.fill('[data-p="b"]', 'atl12345'); await page.click('[data-save-pw]');
+  const it55 = await page.evaluate(() => { const s = DB.sites.find(x => x.number === '5500'); const it = DB.items.find(i => i.siteId === s.id); it.status = 'Complete'; it.approval = 'Pending'; save(); return it.id; });
+  check('CI manager cannot approve own completion', await page.evaluate(id => !canApprove(DB.items.find(i => i.id === id)), it55));
+  await login(eastU, 'east9999'); await page.click('[data-nav="approvals"]');
+  check('Completion shows in the Regional Manager approvals queue', await page.locator(`[data-approve="${it55}"]`).count() === 1);
+  await page.click(`[data-approve="${it55}"]`);
+  check('Regional Manager approves -> item Approved', await page.evaluate(id => DB.items.find(i => i.id === id).approval === 'Approved', it55));
+  await login('lead.1200');
+  check('With approver = Regional Manager, pillar lead cannot approve', await page.evaluate(() => approvalsQueue().length === 0));
+  await login('director');
+  await page.click('[data-nav="regions"]'); await page.click('main [data-region-edit="new"] >> nth=0');
+  await page.fill('[data-r="name"]', 'Mountain'); await page.fill('[data-rm="name"]', 'Sam Mountain'); await page.fill('[data-rm="email"]', 'sam.mountain@example.com'); await page.click('[data-save-region="new"]');
+  check('Creating a region with manager info generates the Regional Manager login (rm.mountain)', (await page.locator('[data-new-user]').innerText()) === 'rm.mountain'
+    && await page.evaluate(() => { const u = DB.users.find(x => x.username === 'rm.mountain'); return u.role === 'regional' && region(u.regionIds[0]).name === 'Mountain'; }));
+  await page.click('#modal-root [data-close]');
+  await page.click('[data-nav="settings"]'); await page.click('[data-set-tab="general"]');
+  check('Director can choose the approver in Settings', await page.locator('[data-approver]').count() === 1);
+  await page.selectOption('[data-approver]', 'lead');
+  check('Approver = Pillar Lead -> regional cannot approve', await page.evaluate(() => { const me = ME; ME = DB.users.find(u => u.username === 'rm.central'); const it = DB.items.find(i => i.siteId === 's1200'); const r = canApprove(it); ME = me; return !r; }));
+  check('No JavaScript errors (v7)', errors.length === 0, errors.join(' | '));
+
 
 
 
