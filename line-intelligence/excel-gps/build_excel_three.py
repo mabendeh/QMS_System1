@@ -51,7 +51,9 @@ def sites_sheet(wb, nav, kind, plants, nr, badge=None, brand=None):
     for k in range(NS):
         r = S0 + k
         p = plants[k] if k < len(plants) else None
-        vals = [p[0], p[1]] + [None] * 15 + [p[2], None, None, None, "Yes"] if p else [None] * 22
+        d = (p[5] if p and len(p) > 5 else None) or {}
+        vals = ([p[0], p[1]] + list(d.get("summary") or [None] * 15) + [p[2], d.get("ci"), d.get("email"), d.get("target"), "Yes"]
+                if p else [None] * 22)
         for c, v in enumerate(vals):
             put(ws, f"{L(3 + c)}{r}", v, fill=INPUT, border=UNDER, b=c == 0, h="left" if c in (1, 17, 18, 19) else "center",
                 fmt="0%" if 7 <= c <= 15 else ("mm/dd/yyyy" if c in (16, 20) else None))
@@ -671,7 +673,8 @@ def finish(wb, dst, first):
 
 
 # ------------------------------------------------------------------ workbooks
-def regional_workbook(dst, plants):
+def regional_workbook(dst, plants, region=None):
+    region = region or A.REGIONS[0]
     nr = 5
     brand = "Regional Manager scorecard"
     badge = f'="✅  Approvals"&IF(MAX({SX("AI")})>0,"   ("&MAX({SX("AI")})&")","")'
@@ -687,8 +690,8 @@ def regional_workbook(dst, plants):
     plant_page(wb, G, nav, nr, badge, brand)
     approvals_page(wb, nav, badge, brand)
     sites_sheet(wb, nav, "regional", plants, nr, badge, brand)
-    regions_sheet(wb, nav, "regional", [A.REGIONS[0]], nr, badge, brand)
-    users_sheet(wb, nav, "regional", nr, [None, None, "Regional Manager", "Regional Manager", A.REGIONS[0][1], None, "Yes"], badge, brand)
+    regions_sheet(wb, nav, "regional", [region], nr, badge, brand)
+    users_sheet(wb, nav, "regional", nr, [None, None, "Regional Manager", "Regional Manager", region[1], None, "Yes"], badge, brand)
     settings_sheet(wb, nav, badge=badge, brand=brand)
     present_page(wb, G, nav, "regional", brand, badge)
     report_global_page(wb, nav, badge, brand)
@@ -697,7 +700,8 @@ def regional_workbook(dst, plants):
     finish(wb, dst, "My region")
 
 
-def global_workbook(dst, plants):
+def global_workbook(dst, plants, regions=None, director=(None, None)):
+    regions = regions or A.REGIONS
     nr = 20
     brand = "Global CI Director scorecard"
     nav = [("Global overview", "🌐  Global overview"), ("Map", "🌍  Map"), ("Continents", "🌎  Continents"), ("Region", "🗺️  Region"), ("Plant scorecard", "🏭  Plant scorecard"),
@@ -713,8 +717,8 @@ def global_workbook(dst, plants):
     region_page(wb, G, nav, "Region", nr, None, brand)
     plant_page(wb, G, nav, nr, None, brand)
     sites_sheet(wb, nav, "global", plants, nr, None, brand)
-    regions_sheet(wb, nav, "global", A.REGIONS, nr, None, brand)
-    users_sheet(wb, nav, "global", nr, [None, None, "Global CI Director", "Global CI Director", "All", None, "Yes"], None, brand)
+    regions_sheet(wb, nav, "global", regions, nr, None, brand)
+    users_sheet(wb, nav, "global", nr, [director[0], director[1], "Global CI Director", "Global CI Director", "All", None, "Yes"], None, brand)
     settings_sheet(wb, nav, brand=brand)
     present_page(wb, G, nav, "global", brand)
     lists_sheet(wb, nr, "global")

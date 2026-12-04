@@ -963,7 +963,7 @@ PNAV = [("My plant", "🏭  My plant"), ("Action items", "📋  Action items"), 
 SUMMARY_HEAD = ["Plant #", "Location", "Items", "Approved", "Awaiting approval", "In progress", "Overdue", "AM", "PM", "FSQ", "EHS", "LEAD", "E&T", "VO", "IM", "SC", "Updated"]
 
 
-def plant_file(src, dst, info):
+def plant_file(src, dst, info, fill=None):
     wb = load_workbook(src)
     bps.build_tracker(wb["Tracker"])
     wb.remove(wb["Dashboard"])
@@ -991,13 +991,15 @@ def plant_file(src, dst, info):
         for c in range(1, 11):
             cell = t.cell(row=r, column=c)
             cell.font = Font(name=FONT, size=cell.font.size or 10, bold=cell.font.bold, italic=cell.font.italic, color=cell.font.color)
+    if fill:
+        fill(t)                                  # demo data: statuses, owners, dates, approvals
     t.sheet_properties.tabColor = BLUE
     # gauge helper
     gd = wb.create_sheet("Gauge Data")
     G = Gauges(gd)
     # plant info page
     pi = page(wb, "Plant info", PNAV, rows=30, who=False, brand="CI Manager · plant scorecard")
-    title(pi, "🪪  Plant info", "Plant # must match Sites in GPS_Scorecard.xlsx. File name: Plant_Scorecard_<plant#>_<city>.xlsx")
+    title(pi, "🪪  Plant info", "Plant # must match the Sites page of the Regional Manager scorecard. File name: CI_Manager_Scorecard_<plant#>_<city>.xlsx")
     card(pi, 5, 3, 15, 14)
     fields = [("Plant #", "number"), ("Location", "location"), ("Region", "region"), ("Plant manager", "manager"), ("CI Manager", "ci"),
               ("CI Manager email", "ci_email"), ("Regional Manager", "rm"), ("Regional Manager email", "rm_email"), ("Bronze target date", "target")]
@@ -1159,7 +1161,9 @@ def m_query(folder_expr, site_expr):
 
 
 def slug(text):
-    return re.sub(r"[^A-Za-z0-9]+", "_", text.split(",")[0]).strip("_")
+    import unicodedata
+    plain = unicodedata.normalize("NFKD", text.split(",")[0]).encode("ascii", "ignore").decode()   # Montréal -> Montreal
+    return re.sub(r"[^A-Za-z0-9]+", "_", plain.replace("&", "and")).strip("_")
 
 
 # ================================================================== build

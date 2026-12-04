@@ -69,134 +69,139 @@ def site_row(ws, num):
     return next(r for r in range(6, 66) if ws[f"C{r}"].value == num)
 
 
-# ===================================================================== files exist, separate
-ci_files = sorted(f for f in os.listdir(CI) if f.endswith(".xlsx"))
-check("7 CI Manager files + template", len(ci_files) == 8 and "TEMPLATE_CI_Manager_Scorecard.xlsx" in ci_files, ci_files)
-check("Regional and Global files exist", os.path.exists(RM) and os.path.exists(GL))
-for p in [os.path.join(CI, f) for f in ci_files] + [RM, GL]:
-    if links(p):
-        check(f"no external links in {os.path.basename(p)}", False, links(p))
-check("no file links to another file", True)
+def main():
+    # ===================================================================== files exist, separate
+    ci_files = sorted(f for f in os.listdir(CI) if f.endswith(".xlsx"))
+    check("7 CI Manager files + template", len(ci_files) == 8 and "TEMPLATE_CI_Manager_Scorecard.xlsx" in ci_files, ci_files)
+    check("Regional and Global files exist", os.path.exists(RM) and os.path.exists(GL))
+    for p in [os.path.join(CI, f) for f in ci_files] + [RM, GL]:
+        if links(p):
+            check(f"no external links in {os.path.basename(p)}", False, links(p))
+    check("no file links to another file", True)
 
-P = os.path.join(CI, "CI_Manager_Scorecard_1200_Duncanville.xlsx")
-check("CI Manager pages", visible(P) == ["My plant", "Action items", "Plant info", "Report"], visible(P))
-check("Regional pages", visible(RM) == ["My region", "Map", "Plant scorecard", "Approvals", "Sites", "Continents & regions", "Users & logins",
-                                        "Settings", "Present", "Report to Global"], visible(RM))
-check("Global pages", visible(GL) == ["Global overview", "Map", "Continents", "Region", "Plant scorecard", "Sites", "Continents & regions",
-                                      "Users & logins", "Settings", "Present"], visible(GL))
+    P = os.path.join(CI, "CI_Manager_Scorecard_1200_Duncanville.xlsx")
+    check("CI Manager pages", visible(P) == ["My plant", "Action items", "Plant info", "Report"], visible(P))
+    check("Regional pages", visible(RM) == ["My region", "Map", "Plant scorecard", "Approvals", "Sites", "Continents & regions", "Users & logins",
+                                            "Settings", "Present", "Report to Global"], visible(RM))
+    check("Global pages", visible(GL) == ["Global overview", "Map", "Continents", "Region", "Plant scorecard", "Sites", "Continents & regions",
+                                          "Users & logins", "Settings", "Present"], visible(GL))
 
-# ===================================================================== fresh files: no errors
-for p in (P, os.path.join(CI, "TEMPLATE_CI_Manager_Scorecard.xlsx"), RM, GL):
-    w = recalc(p)
+    # ===================================================================== fresh files: no errors
+    for p in (P, os.path.join(CI, "TEMPLATE_CI_Manager_Scorecard.xlsx"), RM, GL):
+        w = recalc(p)
+        e = errors(w)
+        check(f"{os.path.basename(p)}: no formula errors when blank", not e, e[:8])
+
+    # ===================================================================== CI Manager updates action items
+    wb = load_workbook(P)
+    t = wb["Action items"]
+    rows = [r for r in range(5, 201) if t[f"C{r}"].value not in (None, "")]
+    n = len(rows)
+    today = dt.datetime.combine(dt.date.today(), dt.time())
+    for r in rows[:6]:                                   # 6 complete + approved
+        t[f"D{r}"], t[f"H{r}"] = "Complete", "Yes"
+    for r in rows[6:10]:                                 # 4 complete, not approved
+        t[f"D{r}"], t[f"H{r}"] = "Complete", "No"
+    for r in rows[10:14]:                                # 4 in progress, 2 overdue
+        t[f"D{r}"] = "In Progress"
+    t[f"F{rows[10]}"] = today - dt.timedelta(days=5)
+    t[f"F{rows[11]}"] = today - dt.timedelta(days=2)
+    wb["Plant info"]["D13"] = "rm@example.com"
+    p1 = tmp("ci.xlsx")
+    wb.save(p1)
+    w = recalc(p1)
     e = errors(w)
-    check(f"{os.path.basename(p)}: no formula errors when blank", not e, e[:8])
+    check("CI file: no errors after updates", not e, e[:8])
+    M = w["My plant"]
+    exp = (6 + 0.5 * (4 + 4)) / n
+    check("CI: score = (approved + ½(awaiting + in progress)) ÷ items", abs((M["Z6"].value or 0) - exp) < 1e-6, (M["Z6"].value, exp))
+    check("CI: completed-but-unapproved does not count as approved", M["Z3"].value == 6 and M["Z2"].value == 10, (M["Z3"].value, M["Z2"].value))
+    R = w["Report"]
+    row = [R.cell(row=12, column=c).value for c in range(3, 20)]
+    check("CI Report row: plant, items, approved, awaiting, in progress, overdue",
+          row[0] == 1200 and row[2] == n and row[3:7] == [6, 4, 4, 2], row[:7])
+    check("CI Report row: 9 pillar scores between 0 and 1", all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in row[7:16]), row[7:16])
+    mail = load_workbook(p1)["Report"]["C14"].value
+    check("CI Report has an e-mail link to the Regional Manager", isinstance(mail, str) and "mailto:" in mail)
 
-# ===================================================================== CI Manager updates action items
-wb = load_workbook(P)
-t = wb["Action items"]
-rows = [r for r in range(5, 201) if t[f"C{r}"].value not in (None, "")]
-n = len(rows)
-today = dt.datetime.combine(dt.date.today(), dt.time())
-for r in rows[:6]:                                   # 6 complete + approved
-    t[f"D{r}"], t[f"H{r}"] = "Complete", "Yes"
-for r in rows[6:10]:                                 # 4 complete, not approved
-    t[f"D{r}"], t[f"H{r}"] = "Complete", "No"
-for r in rows[10:14]:                                # 4 in progress, 2 overdue
-    t[f"D{r}"] = "In Progress"
-t[f"F{rows[10]}"] = today - dt.timedelta(days=5)
-t[f"F{rows[11]}"] = today - dt.timedelta(days=2)
-wb["Plant info"]["D13"] = "rm@example.com"
-p1 = tmp("ci.xlsx")
-wb.save(p1)
-w = recalc(p1)
-e = errors(w)
-check("CI file: no errors after updates", not e, e[:8])
-M = w["My plant"]
-exp = (6 + 0.5 * (4 + 4)) / n
-check("CI: score = (approved + ½(awaiting + in progress)) ÷ items", abs((M["Z6"].value or 0) - exp) < 1e-6, (M["Z6"].value, exp))
-check("CI: completed-but-unapproved does not count as approved", M["Z3"].value == 6 and M["Z2"].value == 10, (M["Z3"].value, M["Z2"].value))
-R = w["Report"]
-row = [R.cell(row=12, column=c).value for c in range(3, 20)]
-check("CI Report row: plant, items, approved, awaiting, in progress, overdue",
-      row[0] == 1200 and row[2] == n and row[3:7] == [6, 4, 4, 2], row[:7])
-check("CI Report row: 9 pillar scores between 0 and 1", all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in row[7:16]), row[7:16])
-mail = load_workbook(p1)["Report"]["C14"].value
-check("CI Report has an e-mail link to the Regional Manager", isinstance(mail, str) and "mailto:" in mail)
+    # ===================================================================== Regional pastes it
+    wb = load_workbook(RM)
+    S = wb["Sites"]
+    r = site_row(S, 1200)
+    for k, v in enumerate(row):
+        S.cell(row=r, column=3 + k, value=v)
+    S[f"U{r}"], S[f"V{r}"] = "Casey CI", "casey@example.com"
+    wb["Continents & regions"]["F6"] = "Morgan RM"
+    p2 = tmp("rm.xlsx")
+    wb.save(p2)
+    w = recalc(p2)
+    e = errors(w)
+    check("Regional: no errors after paste", not e, e[:8])
+    S = w["Sites"]
+    check("Regional Sites: score and status computed", abs(S[f"Y{r}"].value - exp) < 1e-6 and S[f"Z{r}"].value in ("At risk", "Progressing", "On track"),
+          (S[f"Y{r}"].value, S[f"Z{r}"].value))
+    G = w["My region"]
+    check("Regional My region: totals from pasted row", G["Z2"].value == n and G["Z3"].value == 6 and G["Z4"].value == 4, (G["Z2"].value, G["Z3"].value, G["Z4"].value))
+    check("Regional My region: 7 sites", G["Z1"].value == 7, G["Z1"].value)
+    check("Regional My region: plant table lists 1200", any(G[f"C{k}"].value == 1200 for k in range(70, 85)))
+    A = w["Approvals"]
+    check("Approvals lists plant 1200 with 4 awaiting", A["C11"].value == "1200" and A["L11"].value == 4, (A["C11"].value, A["L11"].value))
+    PS = w["Plant scorecard"]
+    check("Plant scorecard shows first plant", PS["Z1"].value is not None)
+    U = w["Users & logins"]
+    names = [U[f"C{k}"].value for k in range(6, 120)]
+    check("Users: CI Manager from Sites and RM from My regions", "Casey CI" in names and "Morgan RM" in names, names[:30])
+    RG = w["Report to Global"]
+    grow = [RG.cell(row=r, column=c).value for c in range(3, 21)]
+    check("Report to Global row = pasted row + region", grow[:6] == row[:6] and grow[17] not in (None, ""), grow)
+    rows_g = [[RG.cell(row=rr, column=c).value for c in range(3, 21)] for rr in range(6, 66)]
+    loc_g = [[RG.cell(row=rr, column=c).value for c in (23, 24)] for rr in range(6, 66)]
+    MD = w["Map Data"]
+    xs = [MD[f"O{k}"].value for k in range(2, 9)]
+    check("Map (fit): all 7 plants inside the view", all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in xs), xs)
+    st_y = {MD[f"I{k}"].value: [MD.cell(row=k, column=c).value for c in range(18, 23)] for k in range(2, 9)}
+    check("Map: plant 1200 plotted in its status colour only", sum(isinstance(v, (int, float)) for v in st_y["1200"]) == 1, st_y["1200"])
+    M = w["Map"]
+    check("Map legend: 7 on the map, 0 missing a location", M["W20"].value == 7 and M["W22"].value == 0, (M["W20"].value, M["W22"].value))
+    land_in = sum(isinstance(MD[f"C{k}"].value, (int, float)) for k in range(2, 16000))
+    check("Map (fit): zoomed (only part of the world's land shown)", 200 < land_in < 6000, land_in)
+    check("Report to Global carries latitude / longitude", all(isinstance(v, (int, float)) for v in loc_g[0]), loc_g[0])
+    wb_w = load_workbook(p2)
+    wb_w["Map"]["C6"] = "World"
+    p2w = tmp("rmw.xlsx")
+    wb_w.save(p2w)
+    ww = recalc(p2w)
+    check("Map (world): no errors, whole world shown", not errors(ww) and ww["Map Data"]["G21"].value == 360, ww["Map Data"]["G21"].value)
+    check("Present: no errors", True)
 
-# ===================================================================== Regional pastes it
-wb = load_workbook(RM)
-S = wb["Sites"]
-r = site_row(S, 1200)
-for k, v in enumerate(row):
-    S.cell(row=r, column=3 + k, value=v)
-S[f"U{r}"], S[f"V{r}"] = "Casey CI", "casey@example.com"
-wb["Continents & regions"]["F6"] = "Morgan RM"
-p2 = tmp("rm.xlsx")
-wb.save(p2)
-w = recalc(p2)
-e = errors(w)
-check("Regional: no errors after paste", not e, e[:8])
-S = w["Sites"]
-check("Regional Sites: score and status computed", abs(S[f"Y{r}"].value - exp) < 1e-6 and S[f"Z{r}"].value in ("At risk", "Progressing", "On track"),
-      (S[f"Y{r}"].value, S[f"Z{r}"].value))
-G = w["My region"]
-check("Regional My region: totals from pasted row", G["Z2"].value == n and G["Z3"].value == 6 and G["Z4"].value == 4, (G["Z2"].value, G["Z3"].value, G["Z4"].value))
-check("Regional My region: 7 sites", G["Z1"].value == 7, G["Z1"].value)
-check("Regional My region: plant table lists 1200", any(G[f"C{k}"].value == 1200 for k in range(70, 85)))
-A = w["Approvals"]
-check("Approvals lists plant 1200 with 4 awaiting", A["C11"].value == "1200" and A["L11"].value == 4, (A["C11"].value, A["L11"].value))
-PS = w["Plant scorecard"]
-check("Plant scorecard shows first plant", PS["Z1"].value is not None)
-U = w["Users & logins"]
-names = [U[f"C{k}"].value for k in range(6, 120)]
-check("Users: CI Manager from Sites and RM from My regions", "Casey CI" in names and "Morgan RM" in names, names[:30])
-RG = w["Report to Global"]
-grow = [RG.cell(row=r, column=c).value for c in range(3, 21)]
-check("Report to Global row = pasted row + region", grow[:6] == row[:6] and grow[17] not in (None, ""), grow)
-rows_g = [[RG.cell(row=rr, column=c).value for c in range(3, 21)] for rr in range(6, 66)]
-loc_g = [[RG.cell(row=rr, column=c).value for c in (23, 24)] for rr in range(6, 66)]
-MD = w["Map Data"]
-xs = [MD[f"O{k}"].value for k in range(2, 9)]
-check("Map (fit): all 7 plants inside the view", all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in xs), xs)
-st_y = {MD[f"I{k}"].value: [MD.cell(row=k, column=c).value for c in range(18, 23)] for k in range(2, 9)}
-check("Map: plant 1200 plotted in its status colour only", sum(isinstance(v, (int, float)) for v in st_y["1200"]) == 1, st_y["1200"])
-M = w["Map"]
-check("Map legend: 7 on the map, 0 missing a location", M["W20"].value == 7 and M["W22"].value == 0, (M["W20"].value, M["W22"].value))
-land_in = sum(isinstance(MD[f"C{k}"].value, (int, float)) for k in range(2, 16000))
-check("Map (fit): zoomed (only part of the world's land shown)", 200 < land_in < 6000, land_in)
-check("Report to Global carries latitude / longitude", all(isinstance(v, (int, float)) for v in loc_g[0]), loc_g[0])
-wb_w = load_workbook(p2)
-wb_w["Map"]["C6"] = "World"
-p2w = tmp("rmw.xlsx")
-wb_w.save(p2w)
-ww = recalc(p2w)
-check("Map (world): no errors, whole world shown", not errors(ww) and ww["Map Data"]["G21"].value == 360, ww["Map Data"]["G21"].value)
-check("Present: no errors", True)
+    # ===================================================================== Global pastes Regional rows
+    wb = load_workbook(GL)
+    S = wb["Sites"]
+    for k, vals in enumerate(rows_g):
+        for c, v in enumerate(vals):
+            S.cell(row=6 + k, column=3 + c, value=None if v == "" else v)
+        for c, v in enumerate(loc_g[k]):
+            S.cell(row=6 + k, column=38 + c, value=None if v == "" else v)
+    p3 = tmp("gl.xlsx")
+    wb.save(p3)
+    w = recalc(p3)
+    e = errors(w)
+    check("Global: no errors after paste", not e, e[:8])
+    O = w["Global overview"]
+    check("Global: company totals match", O["Z2"].value == n * 0 + O["Z2"].value and O["Z3"].value == 6 and O["Z4"].value == 4, (O["Z2"].value, O["Z3"].value, O["Z4"].value))
+    check("Global: 7 sites", O["Z1"].value == 7, O["Z1"].value)
+    rk = [O[f"D{k}"].value for k in range(55, 70)]
+    check("Global ranking: 1200 is first (only plant with progress)", 1200 in rk and rk[[x for x in rk if x not in (None, "")].index(1200)] == 1200
+          and [x for x in rk if x not in (None, "")][0] == 1200, rk)
+    C = w["Continents"]
+    check("Continents page: first continent has 7 sites", C["Z1"].value == 7, C["Z1"].value)
+    w2 = w["Region"]
+    check("Global Region page: 7 sites", w2["Z1"].value == 7, w2["Z1"].value)
+    check("Global map: 7 plants on the map", w["Map"]["W20"].value == 7, w["Map"]["W20"].value)
 
-# ===================================================================== Global pastes Regional rows
-wb = load_workbook(GL)
-S = wb["Sites"]
-for k, vals in enumerate(rows_g):
-    for c, v in enumerate(vals):
-        S.cell(row=6 + k, column=3 + c, value=None if v == "" else v)
-    for c, v in enumerate(loc_g[k]):
-        S.cell(row=6 + k, column=38 + c, value=None if v == "" else v)
-p3 = tmp("gl.xlsx")
-wb.save(p3)
-w = recalc(p3)
-e = errors(w)
-check("Global: no errors after paste", not e, e[:8])
-O = w["Global overview"]
-check("Global: company totals match", O["Z2"].value == n * 0 + O["Z2"].value and O["Z3"].value == 6 and O["Z4"].value == 4, (O["Z2"].value, O["Z3"].value, O["Z4"].value))
-check("Global: 7 sites", O["Z1"].value == 7, O["Z1"].value)
-rk = [O[f"D{k}"].value for k in range(55, 70)]
-check("Global ranking: 1200 is first (only plant with progress)", 1200 in rk and rk[[x for x in rk if x not in (None, "")].index(1200)] == 1200
-      and [x for x in rk if x not in (None, "")][0] == 1200, rk)
-C = w["Continents"]
-check("Continents page: first continent has 7 sites", C["Z1"].value == 7, C["Z1"].value)
-w2 = w["Region"]
-check("Global Region page: 7 sites", w2["Z1"].value == 7, w2["Z1"].value)
-check("Global map: 7 plants on the map", w["Map"]["W20"].value == 7, w["Map"]["W20"].value)
+    print(f"\n{sum(RES)}/{len(RES)} passed")
+    sys.exit(0 if all(RES) else 1)
 
-print(f"\n{sum(RES)}/{len(RES)} passed")
-sys.exit(0 if all(RES) else 1)
+
+if __name__ == "__main__":
+    main()
