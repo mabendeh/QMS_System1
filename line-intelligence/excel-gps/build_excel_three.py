@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import build_excel_app as A  # noqa: E402  (style library + CI Manager file)
-from build_excel_app import (BG, BLUE, BLUE_S, BOX, BRAND, GREEN, INK, INPUT, LASTCOL, MUTED, NAVY, NAVY2, PILLARS, RED, SIDE_TXT,  # noqa: E402
+from build_excel_app import (BG, BLUE, BLUE_S, BOX, BRAND, GREEN, GraphicalProperties, LineProperties, Reference, Series, INK, INPUT, LASTCOL, MUTED, NAVY, NAVY2, PILLARS, RED, SIDE_TXT,  # noqa: E402
                              UNDER, WHITE, DataValidation, DefinedName, F, Gauges, L, card, gauge_card, kpi, merge, pct_cf, pill_cf,
                              put, section, selector, status, table_head, table_row, title, Workbook)
 from seed_config import NA_SITES  # noqa: E402  (git-ignored)
@@ -71,6 +71,12 @@ def sites_sheet(wb, nav, kind, plants, nr, badge=None, brand=None):
         ws[f"AI{r}"] = f"=N(AI{r - 1})+IF(AND({act},N($G{r})>0),1,0)"
         ws[f"AJ{r}"] = f"=IF({on},\"\",{look('G')})"
         ws[f"AK{r}"] = f"=N(AK{r - 1})+IF({act},1,0)"
+        for col, j in (("AL", 3), ("AM", 4)):
+            put(ws, f"{col}{r}", p[j] if p and len(p) > j else None, fill=INPUT, border=UNDER, h="center", fmt="0.0000")
+    for col, h in (("AL", "Latitude"), ("AM", "Longitude")):
+        put(ws, f"{col}5", h.upper(), sz=8, b=True, color=MUTED, fill=WHITE, border=UNDER, wrap=True, v="bottom")
+        ws.column_dimensions[col].width = 11
+    put(ws, "AL4", "MAP LOCATION – Google Maps: right-click the plant, click the numbers to copy (latitude, longitude)", sz=8, color=MUTED)
     pill_cf(ws, f"Z{S0}:Z{S1}")
     pct_cf(ws, f"Y{S0}:Y{S1}")
     for rng, f1 in ((f"T{S0}:T{S1}", f"={Rg('D')}"), (f"X{S0}:X{S1}", '"Yes,No"')):
@@ -506,9 +512,147 @@ def report_global_page(wb, nav, badge, brand):
         for j, col in enumerate(SUM_COLS + ["T"]):
             put(ws, f"{L(3 + j)}{r}", f'=IF(Sites!$C{r}="","",IF(Sites!{col}{r}="","",Sites!{col}{r}))', fill=INPUT, border=UNDER, h="center",
                 fmt="0%" if 7 <= j <= 15 else ("mm/dd/yyyy" if j == 16 else None))
-    for k, w in enumerate([9, 18] + [8] * 5 + [6] * 9 + [11, 14]):
+        for col, src_ in (("W", "AL"), ("X", "AM")):
+            put(ws, f"{col}{r}", f'=IF(OR(Sites!$C{r}="",Sites!{src_}{r}=""),"",Sites!{src_}{r})', fill=INPUT, border=UNDER, h="center", fmt="0.0000")
+    for col, h in (("W", "Latitude"), ("X", "Longitude")):
+        put(ws, f"{col}5", h.upper(), sz=8, b=True, color=MUTED, fill=WHITE, border=UNDER, wrap=True, v="bottom")
+    put(ws, "W4", "MAP LOCATION – paste on Global Sites › Latitude (same row)", sz=8, color=MUTED)
+    for k, w in enumerate([9, 18] + [8] * 5 + [6] * 9 + [11, 14, 3, 11, 11]):
         ws.column_dimensions[L(3 + k)].width = w
     ws.freeze_panes = "D6"
+
+
+# ------------------------------------------------------------------ map (like the app's world map)
+STATUSES = (("At risk", RED), ("Progressing", A.AMBER), ("On track", GREEN), ("Bronze achieved", A.GOLD), ("No data", "98A2B3"))
+ASPECT = 360 / 142                     # chart width : height = longitude span : latitude span (same projection as the app)
+MAP_W = 30.0
+
+
+def map_data(wb, kind):
+    """Hidden 'Map Data': land dots + plants, re-scaled to the current view (World or Fit to plants)."""
+    from map_land import LAND
+    ws = wb.create_sheet("Map Data")
+    ws["A1"], ws["B1"], ws["C1"], ws["D1"] = "lon", "lat", "x", "y"
+    n = len(LAND)
+    for k, (lo, la) in enumerate(LAND):
+        r = k + 2
+        ws[f"A{r}"], ws[f"B{r}"] = lo, la
+        ws[f"C{r}"] = f"=IF(AND(A{r}>=$G$20,A{r}<=$G$20+$G$21,B{r}>=$G$22,B{r}<=$G$22+$G$23),(A{r}-$G$20)/$G$21,NA())"
+        ws[f"D{r}"] = f"=IF(ISNUMBER(C{r}),(B{r}-$G$22)/$G$23,NA())"
+    for k in range(NS):
+        r, s_ = k + 2, S0 + k
+        sx = lambda c: f"Sites!${c}${s_}"
+        flt = f'{sx("T")}=RegionSel' if kind == "regional" else f"{sx('AH')}=1"
+        ws[f"I{r}"] = f'=IF({sx("C")}="","",{sx("C")}&"")'
+        ws[f"J{r}"] = f'=IF({sx("C")}="","",{sx("C")}&"  "&{sx("D")})'
+        ws[f"K{r}"] = f"={sx('AM')}"
+        ws[f"L{r}"] = f"={sx('AL')}"
+        ws[f"M{r}"] = f"={sx('Z')}"
+        act = f'AND({sx("C")}<>"",{sx("X")}<>"No",{flt})'
+        ws[f"N{r}"] = f"=IF(AND({act},ISNUMBER(K{r}),ISNUMBER(L{r})),1,0)"
+        ws[f"H{r}"] = f"=IF(AND({act},ISNUMBER(K{r})*ISNUMBER(L{r})=0),1,0)"   # shown plant without a location yet
+        ws[f"O{r}"] = f"=IF(AND(N{r}=1,K{r}>=$G$20,K{r}<=$G$20+$G$21,L{r}>=$G$22,L{r}<=$G$22+$G$23),(K{r}-$G$20)/$G$21,NA())"
+        ws[f"P{r}"] = f'=IF(N{r}=1,K{r},"")'
+        ws[f"Q{r}"] = f'=IF(N{r}=1,L{r},"")'
+        for j, (st, _) in enumerate(STATUSES):
+            ws[f"{L(18 + j)}{r}"] = f'=IF(AND(ISNUMBER(O{r}),M{r}="{st}"),(L{r}-$G$22)/$G$23,NA())'
+        ws[f"W{r}"] = f"=IF(ISNUMBER(O{r}),(L{r}-$G$22)/$G$23,NA())"
+    e = NS + 1
+    ctl = [("view", '=IF(MapView="World","World","Fit")'), ("plants", f"=SUM(N2:N{e})"),
+           ("lon min", f"=IF(G3=0,0,MIN(P2:P{e}))"), ("lon max", f"=IF(G3=0,0,MAX(P2:P{e}))"),
+           ("lat min", f"=IF(G3=0,0,MIN(Q2:Q{e}))"), ("lat max", f"=IF(G3=0,0,MAX(Q2:Q{e}))"),
+           ("w0", "=MAX(G5-G4,18)*1.8+16"), ("h0", "=MAX(G7-G6,8)*1.8+10"),
+           ("w", f"=MIN(360,IF(G8/G9<{ASPECT},G9*{ASPECT},G8))"), ("h", f"=G10/{ASPECT}"),
+           ("cx", "=(G4+G5)/2"), ("cy", "=(G6+G7)/2")]
+    for k, (lab, f_) in enumerate(ctl):
+        ws[f"F{k + 2}"], ws[f"G{k + 2}"] = lab, f_
+    world = 'OR(G2="World",G3=0)'
+    for r, lab, f_ in ((20, "x0", f"=IF({world},-180,MAX(-180,MIN(180-G10,G12-G10/2)))"), (21, "width", f"=IF({world},360,G10)"),
+                       (22, "y0", f"=IF({world},-58,MAX(-58,MIN(84-G11,G13-G11/2)))"), (23, "height", f"=IF({world},142,G11)")):
+        ws[f"F{r}"], ws[f"G{r}"] = lab, f_
+    ws.sheet_state = "hidden"
+    return ws, n
+
+
+def map_chart(md, n_land, width=MAP_W, layer="plants"):
+    from openpyxl.chart import ScatterChart
+    from openpyxl.chart.label import DataLabelList
+    from openpyxl.chart.layout import Layout, ManualLayout
+    from openpyxl.chart.marker import Marker
+    from openpyxl.chart.series import SeriesLabel, StrRef
+    from openpyxl.chart.text import RichText
+    from openpyxl.drawing.text import CharacterProperties, Paragraph, ParagraphProperties
+
+    ch = ScatterChart(scatterStyle="marker")
+
+    def add(xref, yref, color, size, symbol="circle", title=None, label=False, line=None):
+        se = Series(yref, xref)
+        se.marker = Marker(symbol=symbol, size=size)
+        if symbol != "none":
+            se.marker.graphicalProperties = GraphicalProperties(solidFill=color)
+            se.marker.graphicalProperties.line = LineProperties(solidFill=line, w=12700) if line else LineProperties(noFill=True)
+        se.graphicalProperties = GraphicalProperties()
+        se.graphicalProperties.line = LineProperties(noFill=True)
+        se.smooth = False
+        if title:
+            se.tx = SeriesLabel(strRef=StrRef(title))
+        if label:
+            se.dLbls = DataLabelList(showSerName=True, showVal=False, showLegendKey=False, showCatName=False, showPercent=False, dLblPos="r")
+            se.dLbls.txPr = RichText(p=[Paragraph(pPr=ParagraphProperties(defRPr=CharacterProperties(sz=800, b=True, solidFill=INK)),
+                                                  endParaRPr=CharacterProperties())])
+        ch.series.append(se)
+
+    if layer == "land":
+        add(Reference(md, min_col=3, min_row=2, max_row=n_land + 1), Reference(md, min_col=4, min_row=2, max_row=n_land + 1), "C9D3E1", 4)
+    px = Reference(md, min_col=15, min_row=2, max_row=NS + 1)
+    for j, (st, color) in enumerate(STATUSES if layer == "plants" else ()):
+        add(px, Reference(md, min_col=18 + j, min_row=2, max_row=NS + 1), color, 11, title=f"'Map Data'!$F${30 + j}", line="FFFFFF")
+        md[f"F{30 + j}"] = st
+    for k in range(NS if layer == "plants" else 0):      # one invisible series per plant = its label (plant #)
+        r = k + 2
+        add(Reference(md, min_col=15, min_row=r), Reference(md, min_col=23, min_row=r), INK, 2, symbol="none", title=f"'Map Data'!$I${r}", label=True)
+    for ax in (ch.x_axis, ch.y_axis):
+        ax.scaling.min, ax.scaling.max = 0, 1
+        ax.delete = True
+        ax.majorGridlines = None
+    ch.legend = None
+    ch.plot_area.layout = Layout(manualLayout=ManualLayout(layoutTarget="inner", xMode="edge", yMode="edge", x=0.005, y=0.01, w=0.99, h=0.98))
+    bg = dict(solidFill="EEF3F9") if layer == "land" else dict(noFill=True)
+    ch.plot_area.graphicalProperties = GraphicalProperties(**bg)
+    ch.plot_area.graphicalProperties.line = LineProperties(noFill=True)
+    ch.graphical_properties = GraphicalProperties(**bg)
+    ch.graphical_properties.line = LineProperties(solidFill="E4E7EC") if layer == "land" else LineProperties(noFill=True)
+    ch.width, ch.height = width, width / ASPECT
+    return ch
+
+
+def map_page(wb, md, n_land, nav, kind, badge=None, brand=None):
+    ws = A.page(wb, "Map", nav, rows=60, who=False, badge=badge, brand=brand)
+    if kind == "regional":
+        title(ws, "🌍  Map", '="Plants in "&IF(RegionSel="","your region",RegionSel)&", coloured by readiness · change the region on My region · hover a dot for its status"')
+    else:
+        title(ws, "🌍  Map", '="Every plant, coloured by readiness · "&IF(DivSel="All","all divisions",DivSel)&" (division filter on Global overview) · hover a dot for its status"')
+    selector(ws, 5, 3, "VIEW", '"Fit to plants,World"', '="Showing: "&IF(MapView="World","World","Fit to plants")', "Zoom to the plants or show the whole world.", cols=3)
+    ws["C6"] = "Fit to plants"
+    wb.defined_names["MapView"] = DefinedName("MapView", attr_text="Map!$C$6")
+    ws.add_chart(map_chart(md, n_land, layer="land"), "C8")      # land behind,
+    ws.add_chart(map_chart(md, n_land, layer="plants"), "C8")    # plants + labels on top (same size and position)
+    c0 = 19
+    card(ws, 8, c0, 30, LASTCOL)
+    put(ws, f"{L(c0)}8", "  LEGEND", sz=8, b=True, color=MUTED, fill=WHITE, v="bottom")
+    for j, (st, color) in enumerate(STATUSES):
+        r = 9 + j * 2
+        put(ws, f"{L(c0)}{r}", "  ●", sz=16, color=color, fill=WHITE)
+        put(ws, f"{L(c0 + 1)}{r}", st, sz=10, b=True, fill=WHITE)
+        put(ws, f"{L(c0 + 4)}{r}", f"=COUNTIFS('Map Data'!$N$2:$N${NS + 1},1,'Map Data'!$M$2:$M${NS + 1},\"{st}\")", sz=12, b=True, fill=WHITE, h="right")
+    put(ws, f"{L(c0)}20", "  On the map", sz=9, color=MUTED, fill=WHITE)
+    put(ws, f"{L(c0 + 4)}20", f"=SUM('Map Data'!$N$2:$N${NS + 1})", sz=12, b=True, fill=WHITE, h="right")
+    put(ws, f"{L(c0)}22", "  No location yet", sz=9, color=MUTED, fill=WHITE)
+    put(ws, f"{L(c0 + 4)}22", f"=SUM('Map Data'!$H$2:$H${NS + 1})", sz=12, b=True, color=RED, fill=WHITE, h="right")
+    put(ws, f"{L(c0)}24", "  Add a plant's latitude and longitude on Sites (columns AL–AM).", sz=8, color=MUTED, fill=WHITE, wrap=True, v="top")
+    merge(ws, 24, c0, LASTCOL, 26)
+    put(ws, f"{L(c0)}27", "  Google Maps: right-click the plant › click the two numbers to copy them.", sz=8, color=MUTED, fill=WHITE, wrap=True, v="top")
+    merge(ws, 27, c0, LASTCOL, 29)
 
 
 def finish(wb, dst, first):
@@ -516,6 +660,8 @@ def finish(wb, dst, first):
     wb.move_sheet("Gauge Data", offset=len(wb.sheetnames) - 1 - wb.index(gws))
     gws.sheet_state = "hidden"
     wb.move_sheet("Lists", offset=len(wb.sheetnames) - 2 - wb.index(wb["Lists"]))
+    if "Map Data" in wb.sheetnames:
+        wb.move_sheet("Map Data", offset=len(wb.sheetnames) - 3 - wb.index(wb["Map Data"]))
     for w in wb.worksheets:
         w.sheet_view.tabSelected = w.title == first
     wb.active = wb.index(wb[first])
@@ -529,13 +675,15 @@ def regional_workbook(dst, plants):
     nr = 5
     brand = "Regional Manager scorecard"
     badge = f'="✅  Approvals"&IF(MAX({SX("AI")})>0,"   ("&MAX({SX("AI")})&")","")'
-    nav = [("My region", "🗺️  My region"), ("Plant scorecard", "🏭  Plant scorecard"), ("Approvals", "✅  Approvals"), ("Sites", "📍  Sites"),
+    nav = [("My region", "🗺️  My region"), ("Map", "🌍  Map"), ("Plant scorecard", "🏭  Plant scorecard"), ("Approvals", "✅  Approvals"), ("Sites", "📍  Sites"),
            ("Continents & regions", "🧭  My regions"), ("Users & logins", "👥  Users & logins"), ("Settings", "⚙️  Settings"),
            ("Present", "🖥️  Present"), ("Report to Global", "📤  Report to Global")]
     wb = Workbook()
     wb.remove(wb.active)
     G = Gauges(wb.create_sheet("Gauge Data"))
     region_page(wb, G, nav, "My region", nr, badge, brand)
+    md, n_land = map_data(wb, "regional")
+    map_page(wb, md, n_land, nav, "regional", badge, brand)
     plant_page(wb, G, nav, nr, badge, brand)
     approvals_page(wb, nav, badge, brand)
     sites_sheet(wb, nav, "regional", plants, nr, badge, brand)
@@ -552,13 +700,15 @@ def regional_workbook(dst, plants):
 def global_workbook(dst, plants):
     nr = 20
     brand = "Global CI Director scorecard"
-    nav = [("Global overview", "🌐  Global overview"), ("Continents", "🌎  Continents"), ("Region", "🗺️  Region"), ("Plant scorecard", "🏭  Plant scorecard"),
+    nav = [("Global overview", "🌐  Global overview"), ("Map", "🌍  Map"), ("Continents", "🌎  Continents"), ("Region", "🗺️  Region"), ("Plant scorecard", "🏭  Plant scorecard"),
            ("Sites", "📍  Sites"), ("Continents & regions", "🧭  Continents & regions"), ("Users & logins", "👥  Users & logins"),
            ("Settings", "⚙️  Settings"), ("Present", "🖥️  Present (CEO view)")]
     wb = Workbook()
     wb.remove(wb.active)
     G = Gauges(wb.create_sheet("Gauge Data"))
     global_overview(wb, G, nav, nr, brand)
+    md, n_land = map_data(wb, "global")
+    map_page(wb, md, n_land, nav, "global", None, brand)
     continents_page(wb, G, nav, nr, brand)
     region_page(wb, G, nav, "Region", nr, None, brand)
     plant_page(wb, G, nav, nr, None, brand)
@@ -579,9 +729,9 @@ def main(src, out):
         os.makedirs(d, exist_ok=True)
     region = A.REGIONS[0][1]
     plants = []
-    for _sid, num, name, _country, mgr, *_ in NA_SITES:
+    for _sid, num, name, _country, mgr, lat, lon, *_ in NA_SITES:
         n = int(num) if str(num).isdigit() else num
-        plants.append((n, name, region))
+        plants.append((n, name, region, lat, lon))
         A.plant_file(src, os.path.join(ci_dir, f"CI_Manager_Scorecard_{num}_{A.slug(name)}.xlsx"),
                      {"number": n, "location": name, "region": region, "manager": mgr})
     A.plant_file(src, os.path.join(ci_dir, "TEMPLATE_CI_Manager_Scorecard.xlsx"), {})

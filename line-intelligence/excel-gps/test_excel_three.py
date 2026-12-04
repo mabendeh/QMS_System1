@@ -47,7 +47,8 @@ def recalc(path):
 
 def errors(wb):
     return [f"{ws.title}!{c.coordinate}" for ws in wb for row in ws.iter_rows() for c in row
-            if isinstance(c.value, str) and (c.value.startswith("Err:") or (c.value.startswith("#") and c.value[1:2].isupper()))]
+            if isinstance(c.value, str) and (c.value.startswith("Err:") or (c.value.startswith("#") and c.value[1:2].isupper()))
+            and not (ws.title == "Map Data" and c.value == "#N/A")]          # #N/A = dot outside the view (not drawn), on purpose
 
 
 def tmp(name):
@@ -79,9 +80,9 @@ check("no file links to another file", True)
 
 P = os.path.join(CI, "CI_Manager_Scorecard_1200_Duncanville.xlsx")
 check("CI Manager pages", visible(P) == ["My plant", "Action items", "Plant info", "Report"], visible(P))
-check("Regional pages", visible(RM) == ["My region", "Plant scorecard", "Approvals", "Sites", "Continents & regions", "Users & logins",
+check("Regional pages", visible(RM) == ["My region", "Map", "Plant scorecard", "Approvals", "Sites", "Continents & regions", "Users & logins",
                                         "Settings", "Present", "Report to Global"], visible(RM))
-check("Global pages", visible(GL) == ["Global overview", "Continents", "Region", "Plant scorecard", "Sites", "Continents & regions",
+check("Global pages", visible(GL) == ["Global overview", "Map", "Continents", "Region", "Plant scorecard", "Sites", "Continents & regions",
                                       "Users & logins", "Settings", "Present"], visible(GL))
 
 # ===================================================================== fresh files: no errors
@@ -153,6 +154,23 @@ RG = w["Report to Global"]
 grow = [RG.cell(row=r, column=c).value for c in range(3, 21)]
 check("Report to Global row = pasted row + region", grow[:6] == row[:6] and grow[17] not in (None, ""), grow)
 rows_g = [[RG.cell(row=rr, column=c).value for c in range(3, 21)] for rr in range(6, 66)]
+loc_g = [[RG.cell(row=rr, column=c).value for c in (23, 24)] for rr in range(6, 66)]
+MD = w["Map Data"]
+xs = [MD[f"O{k}"].value for k in range(2, 9)]
+check("Map (fit): all 7 plants inside the view", all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in xs), xs)
+st_y = {MD[f"I{k}"].value: [MD.cell(row=k, column=c).value for c in range(18, 23)] for k in range(2, 9)}
+check("Map: plant 1200 plotted in its status colour only", sum(isinstance(v, (int, float)) for v in st_y["1200"]) == 1, st_y["1200"])
+M = w["Map"]
+check("Map legend: 7 on the map, 0 missing a location", M["W20"].value == 7 and M["W22"].value == 0, (M["W20"].value, M["W22"].value))
+land_in = sum(isinstance(MD[f"C{k}"].value, (int, float)) for k in range(2, 16000))
+check("Map (fit): zoomed (only part of the world's land shown)", 200 < land_in < 6000, land_in)
+check("Report to Global carries latitude / longitude", all(isinstance(v, (int, float)) for v in loc_g[0]), loc_g[0])
+wb_w = load_workbook(p2)
+wb_w["Map"]["C6"] = "World"
+p2w = tmp("rmw.xlsx")
+wb_w.save(p2w)
+ww = recalc(p2w)
+check("Map (world): no errors, whole world shown", not errors(ww) and ww["Map Data"]["G21"].value == 360, ww["Map Data"]["G21"].value)
 check("Present: no errors", True)
 
 # ===================================================================== Global pastes Regional rows
@@ -160,8 +178,9 @@ wb = load_workbook(GL)
 S = wb["Sites"]
 for k, vals in enumerate(rows_g):
     for c, v in enumerate(vals):
-        if c < 17 or c == 17:
-            S.cell(row=6 + k, column=3 + c, value=None if v == "" else v)
+        S.cell(row=6 + k, column=3 + c, value=None if v == "" else v)
+    for c, v in enumerate(loc_g[k]):
+        S.cell(row=6 + k, column=38 + c, value=None if v == "" else v)
 p3 = tmp("gl.xlsx")
 wb.save(p3)
 w = recalc(p3)
@@ -177,6 +196,7 @@ C = w["Continents"]
 check("Continents page: first continent has 7 sites", C["Z1"].value == 7, C["Z1"].value)
 w2 = w["Region"]
 check("Global Region page: 7 sites", w2["Z1"].value == 7, w2["Z1"].value)
+check("Global map: 7 plants on the map", w["Map"]["W20"].value == 7, w["Map"]["W20"].value)
 
 print(f"\n{sum(RES)}/{len(RES)} passed")
 sys.exit(0 if all(RES) else 1)

@@ -16,15 +16,20 @@ Information moves by copy/paste of ONE summary row per plant (same columns in ev
                     set "Regional Manager approved" = Yes. The CI Manager sends you the new row.
    - Sites        : click the plant's Plant # cell > Paste Special > Values (paste the CI Manager's row).
                     Fill Region / CI Manager / e-mail / Bronze target once.
-   - My region, Plant scorecard, Present : dashboards update by themselves.
+   - My region, Map, Plant scorecard, Present : dashboards update by themselves.
+                    Map = every plant as a dot in its status colour (View: Fit to plants / World).
    - My regions, Users & logins, Settings : set-up pages (the users list is what you send to IT for access).
-   - Report to Global : copy these rows and send them to the Global CI Director.
+   - Report to Global : copy these rows and send them to the Global CI Director
+                    (the Latitude/Longitude block goes on Global Sites > Latitude, same row).
 
 3) Global CI Director  -  "Global CI Director/Global_CI_Director_Scorecard.xlsx"
    - Sites        : paste the "Report to Global" rows from each Regional file (Paste Special > Values).
-   - Global overview, Continents, Region, Plant scorecard : company / continent / region / plant views.
+   - Global overview, Map, Continents, Region, Plant scorecard : company / map / continent / region / plant views.
    - Continents & regions : add regions, their continent, division and Regional Manager.
    - Present (CEO view)   : one printable page (Ctrl+P).
+
+Map locations: Sites > Latitude / Longitude (columns AL-AM). In Google Maps right-click the plant and
+click the two numbers to copy them. The 7 current plants are already filled in.
 
 Scoring (same as the app): score = (approved + half of (awaiting approval + in progress)) / items.
 At risk < 34%  |  Progressing 34-66%  |  On track >= 67%  |  Bronze achieved = every item approved.
