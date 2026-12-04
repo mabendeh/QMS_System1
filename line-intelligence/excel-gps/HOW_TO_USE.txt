@@ -1,0 +1,34 @@
+GPS Bronze Level Scorecard - three separate Excel files
+=======================================================
+
+One file per login. They are NOT linked: nothing breaks if a file is moved, renamed or e-mailed.
+Information moves by copy/paste of ONE summary row per plant (same columns in every file).
+
+1) CI Manager  -  "CI Manager/CI_Manager_Scorecard_<plant#>_<city>.xlsx"  (one per plant; TEMPLATE for a new plant)
+   - Action items : update Status, Owner, Target date, Notes/Evidence. Status = Complete when done.
+   - My plant     : plant gauge, KPI tiles and 9 pillar gauges (like the app).
+   - Plant info   : plant #, location, region, CI Manager and Regional Manager e-mails, Bronze target.
+   - Report       : the yellow summary row. Copy it, or click "Email it to your Regional Manager".
+   An item only counts as complete once "Regional Manager approved" = Yes.
+
+2) Regional Manager  -  "Regional Manager/Regional_Manager_Scorecard.xlsx"
+   - Approvals    : plants with completed items waiting for you. Open the plant's CI file, check evidence,
+                    set "Regional Manager approved" = Yes. The CI Manager sends you the new row.
+   - Sites        : click the plant's Plant # cell > Paste Special > Values (paste the CI Manager's row).
+                    Fill Region / CI Manager / e-mail / Bronze target once.
+   - My region, Plant scorecard, Present : dashboards update by themselves.
+   - My regions, Users & logins, Settings : set-up pages (the users list is what you send to IT for access).
+   - Report to Global : copy these rows and send them to the Global CI Director.
+
+3) Global CI Director  -  "Global CI Director/Global_CI_Director_Scorecard.xlsx"
+   - Sites        : paste the "Report to Global" rows from each Regional file (Paste Special > Values).
+   - Global overview, Continents, Region, Plant scorecard : company / continent / region / plant views.
+   - Continents & regions : add regions, their continent, division and Regional Manager.
+   - Present (CEO view)   : one printable page (Ctrl+P).
+
+Scoring (same as the app): score = (approved + half of (awaiting approval + in progress)) / items.
+At risk < 34%  |  Progressing 34-66%  |  On track >= 67%  |  Bronze achieved = every item approved.
+
+Tip for IT: put each file in a SharePoint/Teams folder that only that role can edit
+(CI file -> that plant's CI Manager + its Regional Manager; Regional file -> the RM; Global file -> the Director).
+Yellow cells are inputs; everything else is formulas.
