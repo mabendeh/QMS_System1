@@ -35,15 +35,18 @@ def seed(src):
     sites = []
     for sid, num, name, country, mgr, lat, lon, lvl in NA_SITES:
         sites.append({"id": sid, "number": num, "name": name, "country": country, "manager": mgr, "regionId": "reg_na",
-                      "division": "", "lat": lat, "lon": lon, "demoLevel": lvl})
+                      "lat": lat, "lon": lon, "demoLevel": lvl})
     for sid, num, name, country, mgr, lat, lon, lvl in EXAMPLE_EU:
         sites.append({"id": sid, "number": num, "name": name, "country": country, "manager": mgr, "regionId": "reg_eu",
-                      "division": "Europe", "lat": lat, "lon": lon, "demoLevel": lvl})
+                      "lat": lat, "lon": lon, "demoLevel": lvl})
+    titles = {"global": "Global CI Director", "regional": "Regional Manager", "ci": "CI Manager", "lead": "Pillar Lead"}
     users = [{"id": i, "name": n, "username": un, "role": ro, "regionId": rg, "siteId": si, "pillars": pl, "label": lb,
-              "password": "demo123"} for i, n, un, ro, rg, si, pl, lb in USERS]
+              "email": f"{un}@example.com", "phone": "", "title": titles[ro], "password": "demo123"} for i, n, un, ro, rg, si, pl, lb in USERS]
     return {"company": "C.H. Guenther & Son", "pillars": [{"code": c, "name": n} for c, n in PILLARS],
             "template": template(src),
-            "regions": [{"id": "reg_na", "name": "North America"}, {"id": "reg_eu", "name": "Europe"}],
+            "regions": [{"id": "reg_na", "name": "North America", "division": "", "area": "United States", "notes": ""},
+                        {"id": "reg_ca", "name": "Canada", "division": "", "area": "Canada", "notes": ""},
+                        {"id": "reg_eu", "name": "Europe", "division": "Europe", "area": "Example plants (demo)", "notes": ""}],
             "sites": sites, "users": users}
 
 

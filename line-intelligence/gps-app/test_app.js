@@ -110,7 +110,6 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   await page.click('[data-nav="sites"]'); await page.click('[data-site-edit="new"]');
   check('Regional: region is fixed to own region', await page.locator('[data-s="regionId"]').isDisabled());
   await page.fill('[data-s="number"]', '4500'); await page.fill('[data-s="name"]', 'Test City, TX'); await page.fill('[data-s="country"]', 'USA');
-  await page.selectOption('[data-s="division"]', 'Tortilla');
   const box = await page.locator('#modal-root .map-wrap svg').boundingBox();
   await page.mouse.click(box.x + box.width * 0.22, box.y + box.height * 0.33);
   const lat = await page.inputValue('[data-s="lat"]');
@@ -121,11 +120,16 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   await page.click('[data-nav="users"]'); await page.click('[data-user-edit="new"]');
   const roles = await page.locator('[data-u="role"] option').allInnerTexts();
   check('Regional can only create CI manager and pillar lead logins', JSON.stringify(roles) === JSON.stringify(['CI Manager', 'Pillar Lead']));
-  await page.fill('[data-u="name"]', 'Pat Test'); await page.fill('[data-u="username"]', 'ci.4500');
+  await page.fill('[data-u="name"]', 'Pat Test'); await page.fill('[data-u="email"]', 'pat.test@example.com'); await page.fill('[data-u="username"]', 'ci.4500');
   await page.selectOption('[data-u="siteId"]', newSite.id); await page.fill('[data-u="pw"]', 'start123'); await page.click('[data-save-user="new"]');
-  await page.click('[data-user-edit="new"]'); await page.fill('[data-u="name"]', 'Lee Lead'); await page.fill('[data-u="username"]', 'lead.4500');
+  check('Login created window shows username and temporary password', (await page.locator('[data-new-user]').innerText()) === 'ci.4500' && (await page.locator('[data-new-pw]').innerText()) === 'start123');
+  check('“Email it” opens a prefilled email to the person', (await page.locator('[data-mail-login]').getAttribute('href')).startsWith('mailto:pat.test%40example.com'));
+  await page.click('#modal-root [data-close]');
+  await page.click('[data-user-edit="new"]'); await page.fill('[data-u="name"]', 'Lee Lead'); await page.fill('[data-u="email"]', 'lee.lead@example.com');
   await page.selectOption('[data-u="role"]', 'lead'); await page.selectOption('[data-u="siteId"]', newSite.id);
   await page.check('[data-pillar="FSQ"]'); await page.fill('[data-u="pw"]', 'start123'); await page.click('[data-save-user="new"]');
+  check('Blank username -> unique automatic username (lead.4500)', (await page.locator('[data-new-user]').innerText()) === 'lead.4500');
+  await page.click('#modal-root [data-close]');
   check('Regional created CI manager + pillar lead logins for 4500', await page.evaluate(() => DB.users.filter(u => u.siteId && site(u.siteId)?.number === '4500').length === 2));
   check('Passwords stored only as salted hashes', await page.evaluate(() => DB.users.every(u => /^[0-9a-f]{64}$/.test(u.pw) && !('password' in u))));
   await shot('09_regional_users');
@@ -159,10 +163,10 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   await page.click('[data-nav="settings"]'); await page.click('[data-set-tab="divisions"]');
   await page.fill('[data-div-new]', 'Latin America'); await page.click('[data-div-add="1"]');
   check('Director adds a division', await page.evaluate(() => DB.divisions.includes('Latin America')));
-  await page.evaluate(() => { site('s1100').division = 'Tortilla'; save(); }); await page.click('[data-set-tab="divisions"]');
+  await page.evaluate(() => { region('reg_na').division = 'Tortilla'; save(); }); await page.click('[data-set-tab="divisions"]');
   const ti = await page.evaluate(() => DB.divisions.indexOf('Tortilla'));
   await page.fill(`[data-div-name="${ti}"]`, 'Tortilla & Flatbread'); await page.click(`[data-div-save="${ti}"]`);
-  check('Director renames a division -> sites follow', await page.evaluate(() => site('s1100').division === 'Tortilla & Flatbread'));
+  check('Director renames a division -> regions and their plants follow', await page.evaluate(() => region('reg_na').division === 'Tortilla & Flatbread' && siteDiv(site('s1100')) === 'Tortilla & Flatbread'));
   const li = await page.evaluate(() => DB.divisions.indexOf('Latin America')); await page.click(`[data-div-del="${li}"]`);
   check('Director deletes a division', await page.evaluate(() => !DB.divisions.includes('Latin America')));
   // pillars & Bronze items
@@ -220,6 +224,52 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
   await page.click('[data-nav="settings"]'); await page.click('[data-set-tab="pillars"]'); await shot('13_settings_pillars');
   await page.evaluate(() => go('plant', 's1200')); await page.waitForTimeout(1200); await shot('14_plant_v2');
   check('No JavaScript errors (v2)', errors.length === 0, errors.join(' | '));
+  // ================= v3: region -> plant connection, division chosen on the region
+  await login('director'); await page.click('[data-nav="regions"]');
+  check('Demo has North America, Canada and Europe regions', await page.evaluate(() => ['North America', 'Canada', 'Europe'].every(n => DB.regions.some(r => r.name === n))));
+  await page.click('[data-region-edit="new"]');
+  await page.fill('[data-r="name"]', 'Mexico'); await page.selectOption('[data-r="division"]', 'Tortilla & Flatbread'); await page.fill('[data-r="area"]', 'Nuevo León'); await page.click('[data-save-region="new"]');
+  const mx = await page.evaluate(() => DB.regions.find(r => r.name === 'Mexico'));
+  check('Create region with its division and area', mx && mx.division === 'Tortilla & Flatbread' && mx.area === 'Nuevo León');
+  await page.click(`[data-add-site-region="${mx.id}"]`);
+  check('“Add plant” from a region presets that region', await page.inputValue('[data-s="regionId"]') === mx.id && (await page.locator('[data-div-note]').innerText()).includes('Tortilla'));
+  await page.fill('[data-s="number"]', '7100'); await page.fill('[data-s="name"]', 'Monterrey, NL'); await page.fill('[data-s="lat"]', '25.67'); await page.fill('[data-s="lon"]', '-100.31'); await page.click('[data-save-site="new"]');
+  check('Plant added to the region inherits its division', await page.evaluate(() => { const x = DB.sites.find(z => z.number === '7100'); return x && x.regionId === DB.regions.find(r => r.name === 'Mexico').id && siteDiv(x) === 'Tortilla & Flatbread'; }));
+  await page.click(`[data-region-edit="${mx.id}"]`); await page.selectOption('[data-r="division"]', 'Dry Mix / Frozen'); await page.click(`[data-save-region="${mx.id}"]`);
+  check('Changing the region division moves all its plants', await page.evaluate(() => siteDiv(DB.sites.find(z => z.number === '7100')) === 'Dry Mix / Frozen'));
+  const ca = await page.evaluate(() => DB.regions.find(r => r.name === 'Canada').id);
+  await page.evaluate(() => go('sites')); await page.click(`[data-site-edit="${await page.evaluate(() => DB.sites.find(z => z.number === '7100').id)}"]`);
+  await page.selectOption('[data-s="regionId"]', ca);
+  check('Moving a plant shows the new region division at once', (await page.locator('[data-div-note]').innerText()).length > 0);
+  await page.click('[data-save-site^="site_"]');
+  check('Plant moved to Canada region', await page.evaluate(id => DB.sites.find(z => z.number === '7100').regionId === id, ca));
+  await page.evaluate(() => go('regions')); await page.waitForTimeout(1100); await shot('15_regions_manage');
+  check('No JavaScript errors (v3)', errors.length === 0, errors.join(' | '));
+  // ================= v4: creating a plant creates its unique CI manager login with name + email
+  await login('rm.na'); await page.click('[data-nav="sites"]'); await page.click('[data-site-edit="new"]');
+  await page.fill('[data-s="number"]', '7200'); await page.fill('[data-s="name"]', 'Houston, TX'); await page.fill('[data-s="lat"]', '29.76'); await page.fill('[data-s="lon"]', '-95.37');
+  await page.fill('[data-ci="name"]', 'Jordan Smith'); await page.fill('[data-ci="email"]', 'bad-email'); await page.click('[data-save-site="new"]');
+  check('Invalid email is refused (plant not created)', await page.evaluate(() => !DB.sites.some(z => z.number === '7200')));
+  await page.fill('[data-ci="email"]', 'Jordan.Smith@example.com'); await page.fill('[data-ci="phone"]', '555-0100'); await page.click('[data-save-site="new"]');
+  const newU = await page.locator('[data-new-user]').innerText(), newPw = await page.locator('[data-new-pw]').innerText();
+  check('Plant created -> unique login ci.7200 with temporary password shown', newU === 'ci.7200' && newPw.length === 10);
+  check('Login stores name, email (lowercase), phone, title, plant and region', await page.evaluate(() => { const u = DB.users.find(z => z.username === 'ci.7200'); const x = DB.sites.find(z => z.number === '7200');
+    return u.name === 'Jordan Smith' && u.email === 'jordan.smith@example.com' && u.phone === '555-0100' && u.title === 'CI Manager' && u.siteId === x.id && u.regionId === 'reg_na' && u.mustChange; }));
+  await page.click('#modal-root [data-close]');
+  await page.click('[data-site-edit="new"]'); await page.fill('[data-s="number"]', '7300'); await page.fill('[data-s="name"]', 'Austin, TX');
+  await page.fill('[data-ci="name"]', 'Someone Else'); await page.fill('[data-ci="email"]', 'jordan.smith@example.com'); await page.click('[data-save-site="new"]');
+  check('Same email cannot get a second login', await page.evaluate(() => !DB.sites.some(z => z.number === '7300')));
+  await page.click('#modal-root [data-close]');
+  await page.click('[data-nav="users"]');
+  check('Users list shows the email', (await page.locator('main table').innerText()).includes('jordan.smith@example.com'));
+  await login('ci.7200', newPw);
+  check('New plant CI manager signs in with the temporary password and must set their own', await page.locator('[data-save-pw]').isVisible());
+  await page.fill('[data-p="a"]', 'houston77'); await page.fill('[data-p="b"]', 'houston77'); await page.click('[data-save-pw]');
+  check('…and lands on plant 7200 with the plant team shown', (await page.locator('main h2').first().innerText()).includes('7200') && (await page.locator('main').innerText()).includes('Jordan Smith'));
+  await page.waitForTimeout(1100); await shot('16_new_plant_ci');
+  check('No JavaScript errors (v4)', errors.length === 0, errors.join(' | '));
+
+
 
   console.log(`\n${results.filter(Boolean).length}/${results.length} passed`);
   await browser.close();
