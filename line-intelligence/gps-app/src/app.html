@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GPS Scorecard</title>
+<style>
+:root{
+  --navy:#0F1B2D; --navy2:#16263D; --ink:#1B2430; --muted:#667085; --line:#E4E7EC; --bg:#F5F7FA; --card:#FFFFFF;
+  --brand:#A8662F; --brand-soft:#F4E6D8; --red:#D64545; --red-soft:#FDECEC; --amber:#E0A32E; --amber-soft:#FDF4E1;
+  --green:#2F9E66; --green-soft:#E6F5EC; --gold:#B8862F; --blue:#2D6CDF; --blue-soft:#E8F0FD; --track:#EDEFF3;
+  --radius:14px; --shadow:0 1px 2px rgba(16,24,40,.06),0 4px 16px rgba(16,24,40,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--blue)}
+.hidden{display:none!important}
+/* ---------- login ---------- */
+#login{min-height:100%;display:flex;align-items:center;justify-content:center;background:radial-gradient(1200px 600px at 20% 10%,#22385A 0%,var(--navy) 60%)}
+.login-card{width:min(420px,92vw);background:#fff;border-radius:20px;padding:34px 32px;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:20px;letter-spacing:.2px}
+.logo .mark{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--brand),#D49A5F);display:grid;place-items:center;color:#fff;font-size:15px}
+.login-card h1{font-size:22px;margin:22px 0 4px}
+.login-card p{color:var(--muted);margin:0 0 20px}
+label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:12px 0 6px}
+input[type=text],input[type=password],input[type=number],input[type=date],select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft)}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:9px 14px;cursor:pointer;font-weight:600}
+.btn:hover{background:#F9FAFB}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}
+.btn.primary:hover{background:var(--navy2)}
+.btn.good{background:var(--green);border-color:var(--green);color:#fff}
+.btn.bad{background:#fff;border-color:var(--red);color:var(--red)}
+.btn.sm{padding:6px 10px;font-size:13px}
+.btn.block{width:100%;justify-content:center;margin-top:18px;padding:12px}
+.err{color:var(--red);font-size:13px;min-height:18px;margin-top:8px}
+.demo-accts{margin-top:18px;border-top:1px solid var(--line);padding-top:14px;font-size:12px;color:var(--muted)}
+.demo-accts button{border:0;background:var(--bg);border-radius:8px;padding:5px 8px;margin:3px 3px 0 0;cursor:pointer;font-size:12px}
+/* ---------- shell ---------- */
+#app{display:grid;grid-template-columns:240px 1fr;min-height:100%}
+.side{background:var(--navy);color:#C9D3E3;padding:18px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.side .logo{color:#fff;margin:4px 6px 18px}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;color:inherit;padding:10px 12px;border-radius:10px;cursor:pointer;font-weight:600}
+.nav button:hover{background:rgba(255,255,255,.06);color:#fff}
+.nav button.on{background:rgba(255,255,255,.10);color:#fff}
+.nav .ico{width:18px;text-align:center;opacity:.9}
+.nav .badge{margin-left:auto;background:var(--amber);color:#3A2600;border-radius:999px;font-size:11px;padding:1px 7px}
+.side .who{margin-top:auto;padding:12px;border-radius:12px;background:rgba(255,255,255,.06);font-size:12px}
+.side .who b{color:#fff;font-size:13px;display:block}
+.side .who .role{display:inline-block;margin-top:4px;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.12);color:#fff}
+.side .who .links{margin-top:8px;display:flex;gap:10px}
+.side .who .links a{color:#9FB3D1;cursor:pointer;text-decoration:none}
+main{padding:24px 28px 40px;min-width:0}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+.top h2{font-size:22px;margin:0}
+.top .sub{color:var(--muted)}
+.top .spacer{flex:1}
+.demo-banner{background:var(--amber-soft);border:1px solid #F3D9A4;color:#7A5200;border-radius:10px;padding:6px 12px;font-size:12px;font-weight:600}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:1200px){.g5{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:820px){#app{grid-template-columns:1fr}.side{position:static;height:auto}.g2,.g3,.g4,.g5{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+.card h3{margin:0 0 12px;font-size:15px}
+.card .hint{color:var(--muted);font-size:12px}
+.click{cursor:pointer;transition:transform .12s, box-shadow .12s}
+.click:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(16,24,40,.12)}
+.kpi{display:flex;flex-direction:column;gap:2px}
+.kpi .v{font-size:28px;font-weight:800;letter-spacing:-.5px}
+.kpi .l{color:var(--muted);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.kpi .s{color:var(--muted);font-size:12px}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.st-risk{background:var(--red-soft);color:var(--red)}.st-prog{background:var(--amber-soft);color:#A06A00}.st-track{background:var(--green-soft);color:var(--green)}
+.st-bronze{background:var(--brand-soft);color:var(--brand)}.st-none{background:#F2F4F7;color:var(--muted)}
+.ap-pend{background:var(--amber-soft);color:#A06A00}.ap-ok{background:var(--green-soft);color:var(--green)}.ap-rej{background:var(--red-soft);color:var(--red)}
+/* gauges */
+.gauge{display:flex;flex-direction:column;align-items:center;text-align:center}
+.gauge svg{width:100%;max-width:220px;height:auto;overflow:visible}
+.gauge .arc{transition:stroke-dashoffset 900ms cubic-bezier(.2,.8,.2,1)}
+.gauge .pct{font-weight:800;fill:var(--ink)}
+.gauge .name{font-weight:700;margin-top:2px}
+.gauge .meta{color:var(--muted);font-size:12px}
+.gcard{display:flex;flex-direction:column;align-items:center;gap:6px}
+/* tables */
+table{width:100%;border-collapse:collapse}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);text-align:left;padding:10px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid #F0F2F5;vertical-align:top}
+tr.row:hover td{background:#FAFBFC;cursor:pointer}
+.bar{height:8px;background:var(--track);border-radius:99px;overflow:hidden;min-width:80px}
+.bar i{display:block;height:100%;border-radius:99px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.toolbar select,.toolbar input{width:auto;min-width:150px}
+.top select{width:auto;min-width:220px}
+td.site{white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 12px;cursor:pointer;font-weight:600;font-size:13px}
+.chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+/* map */
+.map-wrap{position:relative;background:linear-gradient(180deg,#F3F7FC,#EAF1FA);border-radius:12px;overflow:hidden}
+.map-wrap svg{display:block;width:100%;height:auto}
+.land path{fill:#D5DEEA;stroke:#fff;stroke-width:.6;vector-effect:non-scaling-stroke}
+.pin{cursor:pointer}
+.pin circle.dot{stroke:#fff;stroke-width:1.6;vector-effect:non-scaling-stroke}
+.pin:hover circle.dot{stroke-width:2.6}
+.rbubble{cursor:pointer}
+.rbubble rect{fill:#fff;stroke:var(--line)}
+.maptip{position:absolute;pointer-events:none;background:var(--navy);color:#fff;border-radius:8px;padding:6px 10px;font-size:12px;transform:translate(-50%,-120%);white-space:nowrap}
+/* modal */
+.modal-bg{position:fixed;inset:0;background:rgba(15,27,45,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:20px}
+.modal{background:#fff;border-radius:18px;width:min(640px,96vw);max-height:92vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.3)}
+.modal header{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.modal header h3{margin:0;font-size:17px}
+.modal .body{padding:6px 22px 18px}
+.modal footer{padding:14px 22px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.toast{position:fixed;right:20px;bottom:20px;background:var(--navy);color:#fff;border-radius:12px;padding:12px 16px;box-shadow:var(--shadow);z-index:60;opacity:0;transform:translateY(10px);transition:.25s}
+.toast.show{opacity:1;transform:none}
+.empty{color:var(--muted);text-align:center;padding:30px}
+.section-title{font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);font-weight:700;margin:22px 0 10px}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.right{text-align:right}
+.nowrap{white-space:nowrap}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+/* present mode */
+#present{position:fixed;inset:0;background:radial-gradient(1400px 700px at 15% 0%,#22385A 0%,var(--navy) 65%);color:#fff;z-index:100;padding:34px 46px;overflow:auto}
+#present .ptop{display:flex;align-items:center;gap:16px}
+#present h1{margin:0;font-size:30px}
+#present .psub{color:#9FB3D1}
+#present .card{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.12);box-shadow:none;color:#fff}
+#present .gauge svg path:first-child{stroke:rgba(255,255,255,.14)}
+#present .gauge .pct{fill:#fff}#present .gauge .meta,#present .kpi .l,#present .kpi .s{color:#9FB3D1}
+#present .land path{fill:#2B4266;stroke:#1C2E4A}
+#present .map-wrap{background:transparent}
+#present .rbubble rect{fill:#0F1B2D;stroke:#3A557D}#present .rbubble text{fill:#fff}
+#present .pnav{margin-left:auto;display:flex;gap:8px}
+#present .pnav button{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:10px;padding:8px 14px;cursor:pointer;font-weight:600}
+#present table td,#present table th{border-color:rgba(255,255,255,.1)}
+#present th{color:#9FB3D1}
+#present .dots{display:flex;gap:6px;justify-content:center;margin-top:18px}
+#present .dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.25)}#present .dots i.on{background:#fff}
+@media print{.side,.top .btn,.toolbar{display:none!important}#app{display:block}main{padding:0}}
+</style>
+</head>
+<body>
+
+<!-- ============================== LOGIN ============================== -->
+<section id="login">
+  <div class="login-card">
+    <div class="logo"><div class="mark">GPS</div><span id="lg-company">GPS Scorecard</span></div>
+    <h1>Sign in</h1>
+    <p>Bronze level readiness for every plant, region and the company.</p>
+    <form id="login-form" autocomplete="off">
+      <label for="lg-user">Username</label>
+      <input id="lg-user" type="text" autocomplete="username">
+      <label for="lg-pass">Password</label>
+      <input id="lg-pass" type="password" autocomplete="current-password">
+      <div class="err" id="lg-err"></div>
+      <button class="btn primary block" type="submit">Sign in</button>
+    </form>
+    <div class="demo-accts" id="demo-accts"></div>
+  </div>
+</section>
+
+<!-- ============================== APP ============================== -->
+<section id="app" class="hidden">
+  <aside class="side">
+    <div class="logo"><div class="mark">GPS</div><span>Scorecard</span></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="who" id="who"></div>
+  </aside>
+  <main id="main"></main>
+</section>
+
+<div id="present" class="hidden"></div>
+<div id="modal-root"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =====================================================================================
+   GPS SCORECARD APP — prototype (single file, offline)
+   Roles: global (full access) · regional (full access in own region, adds sites + CI / lead logins)
+          ci (CI manager: own site) · lead (pillar lead: approves own pillars at own site)
+   Data is kept in this browser (localStorage). In the IT-approved version the same data model is
+   stored in the company database / shared store chosen by IT.
+   ===================================================================================== */
+const SEED = /*__SEED__*/null;
+const WORLD = /*__WORLD__*/[];
+const STORE_KEY = "gps_scorecard_app_v1";
+const DIVISIONS = ["Dry Mix / Frozen", "Tortilla", "North America Bakery & PDC", "Europe"];
+const STATUSES = ["Not started", "In progress", "Complete"];
+const ROLE_LABEL = {global: "Global CI Director", regional: "Regional Manager", ci: "CI Manager", lead: "Pillar Lead"};
+const MAP_W = 1000, MAP_H = 394.4, LAT_TOP = 84, LAT_BOT = -58;
+
+/* ---------------------------------------------------------------- utilities */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const uid = p => p + "_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+const today = () => new Date().toISOString().slice(0, 10);
+const fmtPct = v => v == null ? "–" : Math.round(v * 100) + "%";
+const nowStamp = () => new Date().toLocaleString();
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2600); }
+
+/* SHA-256 (small, dependency-free) — passwords are stored only as salted hashes */
+function sha256(ascii) {
+  const rr = (v, a) => (v >>> a) | (v << (32 - a)); const maxWord = Math.pow(2, 32); let result = ""; const words = [];
+  const asciiBitLength = ascii.length * 8; let hash = sha256.h = sha256.h || []; const k = sha256.k = sha256.k || [];
+  let primeCounter = k.length; const isComposite = {};
+  for (let candidate = 2; primeCounter < 64; candidate++) {
+    if (!isComposite[candidate]) { for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+      hash[primeCounter] = (Math.pow(candidate, .5) * maxWord) | 0; k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0; }
+  }
+  hash = hash.slice(0, 8); ascii += "\x80"; while (ascii.length % 64 - 56) ascii += "\x00";
+  for (let i = 0; i < ascii.length; i++) { const j = ascii.charCodeAt(i); if (j >> 8) return ""; words[i >> 2] |= j << ((3 - i) % 4) * 8; }
+  words[words.length] = ((asciiBitLength / maxWord) | 0); words[words.length] = (asciiBitLength);
+  for (let j = 0; j < words.length;) {
+    const w = words.slice(j, j += 16); const oldHash = hash; hash = hash.slice(0, 8);
+    for (let i = 0; i < 64; i++) {
+      const w15 = w[i - 15], w2 = w[i - 2]; const a = hash[0], e = hash[4];
+      const temp1 = hash[7] + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & hash[5]) ^ ((~e) & hash[6])) + k[i] +
+        (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0);
+      const temp2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash = [(temp1 + temp2) | 0].concat(hash); hash[4] = (hash[4] + temp1) | 0;
+    }
+    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+  }
+  for (let i = 0; i < 8; i++) for (let j = 3; j + 1; j--) { const b = (hash[i] >> (j * 8)) & 255; result += ((b < 16) ? 0 : "") + b.toString(16); }
+  return result;
+}
+const utf8 = s => unescape(encodeURIComponent(s));
+const hashPw = (pw, salt) => sha256(utf8(salt + "::" + pw));
+
+/* ---------------------------------------------------------------- data store */
+let DB = null;
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) { toast("Could not save – browser storage blocked"); } }
+function load() {
+  try { const raw = localStorage.getItem(STORE_KEY); if (raw) { DB = JSON.parse(raw); return; } } catch (e) {}
+  DB = freshData(true); save();
+}
+function rng(seed) { let s = seed >>> 0 || 1; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function itemsForSite(siteId, demoLevel = 0, seedNo = 1) {
+  const r = rng(seedNo);
+  return SEED.template.map((t, i) => {
+    let status = "Not started", approval = "", by = "", at = "";
+    if (demoLevel > 0) {
+      const x = r();
+      if (x < demoLevel * 0.55) { status = "Complete"; const y = r(); approval = y < 0.75 ? "Approved" : "Pending"; if (approval === "Approved") { by = "Demo lead"; at = "2026-11-" + String(1 + Math.floor(r() * 28)).padStart(2, "0"); } }
+      else if (x < demoLevel * 0.55 + 0.25) status = "In progress";
+    }
+    const due = demoLevel > 0 && status !== "Complete" && r() < 0.35 ? "2026-1" + (r() < 0.5 ? "1" : "2") + "-" + String(1 + Math.floor(r() * 27)).padStart(2, "0") : "";
+    return {id: uid("it"), siteId, pillar: t.pillar, code: t.code, text: t.text, status, owner: "", due, notes: "",
+            approval, approvedBy: by, approvedAt: at, comment: "", custom: false};
+  });
+}
+function freshData(withDemo) {
+  const d = {version: 1, company: SEED.company, settings: {approvalRequired: true, demo: withDemo},
+             pillars: SEED.pillars, template: SEED.template, regions: [], sites: [], users: [], items: [], audit: []};
+  SEED.regions.forEach(r => d.regions.push({...r}));
+  SEED.sites.forEach((s, i) => { d.sites.push({...s, active: true});
+    d.items.push(...itemsForSite(s.id, withDemo ? (s.demoLevel ?? 0.5) : 0, 7 + i * 31)); });
+  SEED.users.forEach(u => { const salt = uid("s"); d.users.push({...u, salt, pw: hashPw(u.password, salt), active: true, mustChange: false}); delete d.users[d.users.length - 1].password; });
+  d.audit.push({at: nowStamp(), who: "system", what: "Workspace created" + (withDemo ? " with demo data" : "")});
+  return d;
+}
+const site = id => DB.sites.find(s => s.id === id);
+const region = id => DB.regions.find(r => r.id === id);
+function log(what) { DB.audit.unshift({at: nowStamp(), who: ME ? ME.name : "system", what}); DB.audit = DB.audit.slice(0, 500); }
+
+/* ---------------------------------------------------------------- scoring */
+function itemPoints(it) {
+  if (it.status === "Complete") return (!DB.settings.approvalRequired || it.approval === "Approved") ? 1 : 0.5;
+  return it.status === "In progress" ? 0.5 : 0;
+}
+const isDone = it => it.status === "Complete" && (!DB.settings.approvalRequired || it.approval === "Approved");
+const isOverdue = it => it.due && it.due < today() && !isDone(it);
+function stats(items) {
+  const n = items.length, done = items.filter(isDone).length, pts = items.reduce((a, it) => a + itemPoints(it), 0);
+  const prog = items.filter(it => it.status === "In progress").length;
+  const pend = items.filter(it => it.status === "Complete" && it.approval === "Pending").length;
+  const over = items.filter(isOverdue).length;
+  const score = n ? pts / n : null;
+  return {n, done, prog, pend, over, score, status: statusOf(score, n, done)};
+}
+function statusOf(score, n, done) {
+  if (!n) return "No items";
+  if (done === n) return "Bronze achieved";
+  return score >= 0.67 ? "On track" : score >= 0.34 ? "Progressing" : "At risk";
+}
+const statusClass = s => ({"Bronze achieved": "st-bronze", "On track": "st-track", "Progressing": "st-prog", "At risk": "st-risk"}[s] || "st-none");
+const scoreColor = (v, done) => v == null ? "#C9CFD8" : (done ? "var(--gold)" : v >= 0.67 ? "var(--green)" : v >= 0.34 ? "var(--amber)" : "var(--red)");
+const siteItems = sid => DB.items.filter(it => it.siteId === sid);
+const activeSites = () => DB.sites.filter(s => s.active);
+const regionSites = rid => activeSites().filter(s => s.regionId === rid);
+const siteStats = sid => stats(siteItems(sid));
+const regionStats = rid => { const ids = new Set(regionSites(rid).map(s => s.id)); return stats(DB.items.filter(it => ids.has(it.siteId))); };
+
+/* ---------------------------------------------------------------- permissions (enforced on every action) */
+let ME = null;
+function canSeeSite(s) { if (!ME || !s) return false; return ME.role === "global" || (ME.role === "regional" && s.regionId === ME.regionId) || ((ME.role === "ci" || ME.role === "lead") && s.id === ME.siteId); }
+function canEditItems(s) { return canSeeSite(s) && ME.role !== "lead"; }
+function canApprove(it) { const s = site(it.siteId); if (!canSeeSite(s)) return false;
+  return ME.role === "global" || ME.role === "regional" || (ME.role === "lead" && (ME.pillars || []).includes(it.pillar)); }
+function canManageSite(s) { return ME.role === "global" || (ME.role === "regional" && s && s.regionId === ME.regionId); }
+function canManageUser(u) { if (ME.role === "global") return true;
+  if (ME.role !== "regional") return false;
+  if (!["ci", "lead"].includes(u.role)) return false;
+  const s = site(u.siteId); return s && s.regionId === ME.regionId; }
+function visibleSites() { return activeSites().filter(canSeeSite); }
+function approvalsQueue() { return DB.items.filter(it => it.status === "Complete" && it.approval === "Pending" && canApprove(it) && site(it.siteId)?.active); }
+
+/* ---------------------------------------------------------------- gauge (SVG half donut) */
+function gauge(v, {size = 200, label = "", meta = "", done = false, big = false} = {}) {
+  const r = 80, c = Math.PI * r, val = v == null ? 0 : Math.max(0, Math.min(1, v));
+  const col = scoreColor(v, done), id = uid("g");
+  return `<div class="gauge"><svg viewBox="0 0 200 118" style="max-width:${size}px" aria-label="${esc(label)} ${fmtPct(v)}">
+    <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--track)" stroke-width="18" stroke-linecap="round"/>
+    <path class="arc" id="${id}" d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="${col}" stroke-width="18" stroke-linecap="round"
+      stroke-dasharray="${c}" stroke-dashoffset="${c}" data-target="${c * (1 - val)}"/>
+    <text class="pct" x="100" y="${big ? 96 : 94}" text-anchor="middle" font-size="${big ? 38 : 32}">${fmtPct(v)}</text>
+  </svg>${label ? `<div class="name">${label}</div>` : ""}${meta ? `<div class="meta">${meta}</div>` : ""}</div>`;
+}
+function animateGauges(root = document) {
+  requestAnimationFrame(() => requestAnimationFrame(() => root.querySelectorAll(".arc[data-target]").forEach(p => p.style.strokeDashoffset = p.dataset.target)));
+}
+const pill = s => `<span class="pill ${statusClass(s)}">${esc(s)}</span>`;
+const bar = (v, done) => `<div class="bar"><i style="width:${Math.round((v || 0) * 100)}%;background:${scoreColor(v, done)}"></i></div>`;
+
+/* ---------------------------------------------------------------- world map */
+const proj = (lat, lon) => [(lon + 180) / 360 * MAP_W, (LAT_TOP - lat) / (LAT_TOP - LAT_BOT) * MAP_H];
+const unproj = (x, y) => [LAT_TOP - y / MAP_H * (LAT_TOP - LAT_BOT), x / MAP_W * 360 - 180];
+function worldMap(sites, {bubbles = true, pick = false, height = null, fit = false} = {}) {
+  /* optional zoom to the sites (region pages) */
+  let vb = [0, 0, MAP_W, MAP_H], k = 1;
+  const pts = sites.filter(s => s.lat != null && s.lon != null && s.lat !== "").map(s => proj(+s.lat, +s.lon));
+  if (fit && pts.length) {
+    let x0 = Math.min(...pts.map(p => p[0])), x1 = Math.max(...pts.map(p => p[0])), y0 = Math.min(...pts.map(p => p[1])), y1 = Math.max(...pts.map(p => p[1]));
+    let w = Math.max(x1 - x0, 60) * 1.6, h = Math.max(y1 - y0, 30) * 1.6; const asp = MAP_W / MAP_H;
+    if (w / h < asp) w = h * asp; else h = w / asp;
+    w = Math.min(w, MAP_W); h = Math.min(h, MAP_H);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    vb = [Math.max(0, Math.min(MAP_W - w, cx - w / 2)), Math.max(0, Math.min(MAP_H - h, cy - h / 2)), w, h]; k = Math.max(w / MAP_W, 0.18);
+  }
+  const pins = sites.filter(s => s.lat != null && s.lon != null && s.lat !== "").map(s => {
+    const st = siteStats(s.id); const [x, y] = proj(+s.lat, +s.lon);
+    return `<g class="pin" data-site="${s.id}" data-tip="${esc(s.number + " · " + s.name + " — " + fmtPct(st.score))}">
+      <circle cx="${x}" cy="${y}" r="${9 * k}" fill="${scoreColor(st.score, st.done === st.n && st.n)}" opacity=".18"/>
+      <circle class="dot" cx="${x}" cy="${y}" r="${4.6 * k}" fill="${scoreColor(st.score, st.done === st.n && st.n)}"/></g>`; }).join("");
+  let bub = "";
+  if (bubbles) {
+    const rids = [...new Set(sites.map(s => s.regionId))];
+    bub = rids.map(rid => {
+      const rs = sites.filter(s => s.regionId === rid && s.lat != null); if (!rs.length) return "";
+      const lat = rs.reduce((a, s) => a + +s.lat, 0) / rs.length, lon = rs.reduce((a, s) => a + +s.lon, 0) / rs.length;
+      const [x, y] = proj(lat, lon); const st = regionStats(rid); const name = region(rid)?.name || "Region";
+      const w = Math.max(96, name.length * 6.4 + 54);
+      return `<g class="rbubble" data-region="${rid}" transform="translate(${x - w / 2},${y - 58})">
+        <rect width="${w}" height="30" rx="15"/><circle cx="16" cy="15" r="6" fill="${scoreColor(st.score, false)}"/>
+        <text x="28" y="19.5" font-size="12" font-weight="700" fill="var(--ink)">${esc(name)} · ${fmtPct(st.score)}</text></g>`; }).join("");
+  }
+  return `<div class="map-wrap" ${pick ? 'data-pick="1"' : ""}><svg viewBox="${vb.join(" ")}" ${height ? `style="height:${height}px"` : ""}>
+    <g class="land">${WORLD.map(d => `<path d="${d}"/>`).join("")}</g>${pins}${bub}</svg><div class="maptip hidden"></div></div>`;
+}
+function wireMap(root) {
+  root.querySelectorAll(".map-wrap").forEach(w => {
+    const tip = w.querySelector(".maptip");
+    w.addEventListener("mousemove", e => { const p = e.target.closest(".pin"); if (!p) { tip.classList.add("hidden"); return; }
+      const b = w.getBoundingClientRect(); tip.textContent = p.dataset.tip; tip.style.left = (e.clientX - b.left) + "px"; tip.style.top = (e.clientY - b.top) + "px"; tip.classList.remove("hidden"); });
+    w.addEventListener("mouseleave", () => tip.classList.add("hidden"));
+  });
+}
+
+/* ---------------------------------------------------------------- navigation */
+let VIEW = {name: "", arg: null};
+function navItems() {
+  const q = approvalsQueue().length, b = q ? `<span class="badge">${q}</span>` : "";
+  const m = {
+    global: [["overview", "🌐", "Global overview"], ["regions", "🗺️", "Regions"], ["plant", "🏭", "Plant scorecard"], ["approvals", "✅", "Approvals" + b], ["sites", "📍", "Sites"], ["users", "👥", "Users & logins"], ["settings", "⚙️", "Settings"]],
+    regional: [["region", "🗺️", "My region"], ["plant", "🏭", "Plant scorecard"], ["approvals", "✅", "Approvals" + b], ["sites", "📍", "Sites"], ["users", "👥", "Users & logins"]],
+    ci: [["plant", "🏭", "My plant"], ["items", "📋", "Action items"]],
+    lead: [["approvals", "✅", "My approvals" + b], ["plant", "🏭", "Plant scorecard"]],
+  };
+  return m[ME.role];
+}
+function renderNav() {
+  $("#nav").innerHTML = navItems().map(([k, ico, label]) => `<button data-nav="${k}" class="${VIEW.name === k ? "on" : ""}"><span class="ico">${ico}</span>${label}</button>`).join("") +
+    (ME.role === "global" || ME.role === "regional" ? `<button data-present="1"><span class="ico">🖥️</span>Present (CEO view)</button>` : "");
+  const s = site(ME.siteId), r = region(ME.regionId);
+  $("#who").innerHTML = `<b>${esc(ME.name)}</b>${esc(s ? s.number + " · " + s.name : r ? r.name : "All regions")}<br><span class="role">${ROLE_LABEL[ME.role]}</span>
+    ${ME.role === "lead" ? `<div class="small" style="margin-top:6px">Pillars: ${esc((ME.pillars || []).join(", "))}</div>` : ""}
+    <div class="links"><a data-act="chpw">Change password</a><a data-act="logout">Sign out</a></div>`;
+}
+function go(name, arg = null) { VIEW = {name, arg}; render(); window.scrollTo(0, 0); }
+function render() {
+  renderNav();
+  const m = $("#main");
+  const views = {overview: vOverview, regions: vRegions, region: vRegion, plant: vPlant, items: vItems, approvals: vApprovals, sites: vSites, users: vUsers, settings: vSettings};
+  m.innerHTML = (views[VIEW.name] || vPlant)(VIEW.arg);
+  animateGauges(m); wireMap(m);
+}
+function header(title, sub = "", right = "") {
+  return `<div class="top"><div><h2>${title}</h2>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="spacer"></div>
+    ${DB.settings.demo ? `<span class="demo-banner">Demo data</span>` : ""}${right}</div>`;
+}
+
+/* ---------------------------------------------------------------- views: global */
+let DIV_FILTER = "All";
+function vOverview() {
+  const sites = activeSites().filter(s => DIV_FILTER === "All" || s.division === DIV_FILTER);
+  const ids = new Set(sites.map(s => s.id)); const st = stats(DB.items.filter(it => ids.has(it.siteId)));
+  const bronze = sites.filter(s => { const x = siteStats(s.id); return x.n && x.done === x.n; }).length;
+  const regs = DB.regions.filter(r => sites.some(s => s.regionId === r.id));
+  const chips = ["All", ...DIVISIONS].map(d => `<button class="chip ${DIV_FILTER === d ? "on" : ""}" data-div="${esc(d)}">${esc(d)}</button>`).join("");
+  const league = sites.map(s => ({s, x: siteStats(s.id)})).sort((a, b) => (b.x.score ?? -1) - (a.x.score ?? -1));
+  return header("Global overview", `${esc(DB.company)} · GPS Bronze level readiness · ${new Date().toLocaleDateString(undefined, {month: "long", day: "numeric", year: "numeric"})}`,
+      `<button class="btn" data-present="1">🖥️ Present</button>`) +
+    `<div class="toolbar"><span class="muted small" style="font-weight:700">DIVISION</span><div class="chips">${chips}</div></div>
+    <div class="grid" style="grid-template-columns:320px 1fr;align-items:start">
+      <div class="card gcard">${gauge(st.score, {size: 260, big: true, label: "Company readiness", meta: `${st.done} of ${st.n} items complete`, done: st.n && st.done === st.n})}
+        ${pill(st.status)}
+        <div class="grid g2" style="width:100%;margin-top:10px">
+          ${kpi(regs.length, "Regions")}${kpi(sites.length, "Sites")}${kpi(bronze, "At Bronze")}${kpi(st.pend, "Awaiting approval")}
+          ${kpi(st.prog, "In progress")}${kpi(st.over, "Overdue", st.over ? "var(--red)" : "")}
+        </div></div>
+      <div class="card"><h3>Where we are — click a region or a site</h3>${worldMap(sites)}
+        <div class="legend" style="margin-top:10px"><span><i style="background:var(--red)"></i>At risk &lt;34%</span><span><i style="background:var(--amber)"></i>Progressing 34–66%</span><span><i style="background:var(--green)"></i>On track ≥67%</span><span><i style="background:var(--gold)"></i>Bronze achieved</span></div></div>
+    </div>
+    <div class="section-title">Regions</div>
+    <div class="grid g4">${regs.map(r => regionCard(r, sites)).join("") || `<div class="card empty">No regions with sites for this division.</div>`}</div>
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card"><h3>By division</h3>${divisionTable()}</div>
+      <div class="card"><h3>Site ranking</h3>${siteTable(league.map(x => x.s), true)}</div>
+    </div>`;
+}
+function kpi(v, l, color = "") { return `<div class="kpi"><span class="v" style="${color ? "color:" + color : ""}">${v}</span><span class="l">${l}</span></div>`; }
+function regionCard(r, within) {
+  const ss = within.filter(s => s.regionId === r.id), ids = new Set(ss.map(s => s.id)); const st = stats(DB.items.filter(it => ids.has(it.siteId)));
+  return `<div class="card click gcard" data-open-region="${r.id}">${gauge(st.score, {size: 190, label: esc(r.name), meta: `${ss.length} sites · ${st.done}/${st.n} complete`, done: st.n && st.done === st.n})}${pill(st.status)}</div>`;
+}
+function divisionTable() {
+  const rows = DIVISIONS.map(d => { const ss = activeSites().filter(s => s.division === d); const ids = new Set(ss.map(s => s.id)); return {d, ss, st: stats(DB.items.filter(it => ids.has(it.siteId)))}; });
+  const un = activeSites().filter(s => !s.division);
+  return `<table><tr><th>Division</th><th>Sites</th><th>Score</th><th></th><th>Status</th></tr>${rows.map(({d, ss, st}) =>
+    `<tr class="row" data-div="${esc(d)}"><td><b>${esc(d)}</b></td><td>${ss.length}</td><td>${fmtPct(st.score)}</td><td style="width:30%">${bar(st.score)}</td><td>${ss.length ? pill(st.status) : pill("No sites")}</td></tr>`).join("")}
+    ${un.length ? `<tr><td class="muted">No division set</td><td>${un.length}</td><td colspan="3" class="muted small">Set it on the Sites page</td></tr>` : ""}</table>`;
+}
+function siteTable(sites, withRegion) {
+  if (!sites.length) return `<div class="empty">No sites yet.</div>`;
+  return `<table><tr><th>Site</th>${withRegion ? "<th>Region</th>" : ""}<th>Score</th><th></th><th>Done</th><th>Overdue</th><th>Status</th></tr>${sites.map(s => { const x = siteStats(s.id);
+    return `<tr class="row" data-open-site="${s.id}"><td class="site"><b>${esc(s.number)}</b> · ${esc(s.name)}</td>${withRegion ? `<td>${esc(region(s.regionId)?.name || "")}</td>` : ""}
+      <td class="nowrap"><b>${fmtPct(x.score)}</b></td><td style="width:22%">${bar(x.score, x.n && x.done === x.n)}</td><td class="nowrap">${x.done}/${x.n}</td>
+      <td style="color:${x.over ? "var(--red)" : "inherit"}">${x.over}</td><td>${pill(x.status)}</td></tr>`; }).join("")}</table>`;
+}
+function vRegions() {
+  return header("Regions", "Overall result per region — open one for its plants") +
+    `<div class="grid g4">${DB.regions.map(r => regionCard(r, activeSites())).join("")}</div>`;
+}
+
+/* ---------------------------------------------------------------- views: region */
+function vRegion(rid) {
+  rid = ME.role === "regional" ? ME.regionId : (rid || DB.regions[0]?.id);
+  const r = region(rid); if (!r) return header("Region") + `<div class="card empty">No region.</div>`;
+  const ss = regionSites(rid), st = regionStats(rid);
+  const sel = ME.role === "global" ? `<select data-region-pick>${DB.regions.map(x => `<option value="${x.id}" ${x.id === rid ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : "";
+  const bronze = ss.filter(s => { const x = siteStats(s.id); return x.n && x.done === x.n; }).length;
+  return header(`${esc(r.name)} — Regional scorecard`, "Overall result for the region and for every plant", sel + `<button class="btn" data-present="${rid}">🖥️ Present</button>`) +
+    `<div class="grid" style="grid-template-columns:320px 1fr;align-items:start">
+      <div class="card gcard">${gauge(st.score, {size: 260, big: true, label: "Region overall", meta: `${st.done} of ${st.n} items complete`, done: st.n && st.done === st.n})}${pill(st.status)}
+        <div class="grid g2" style="width:100%;margin-top:10px">${kpi(ss.length, "Plants")}${kpi(bronze, "At Bronze")}${kpi(st.pend, "Awaiting approval")}${kpi(st.over, "Overdue", st.over ? "var(--red)" : "")}</div></div>
+      <div class="card"><h3>Plants on the map</h3>${worldMap(ss, {bubbles: false, fit: true})}</div></div>
+    <div class="section-title">Plant overall</div>
+    <div class="grid g5">${ss.map(s => { const x = siteStats(s.id);
+      return `<div class="card click gcard" data-open-site="${s.id}">${gauge(x.score, {size: 180, label: esc(s.number + " · " + s.name), meta: `${x.done} of ${x.n} complete${s.manager ? " · " + esc(s.manager) : ""}`, done: x.n && x.done === x.n})}${pill(x.status)}</div>`; }).join("") || `<div class="card empty">No plants in this region yet — add them on the Sites page.</div>`}</div>
+    <div class="card" style="margin-top:16px"><h3>By plant</h3>${siteTable(ss, false)}</div>`;
+}
+
+/* ---------------------------------------------------------------- views: plant */
+function pickSite(arg) {
+  const vs = visibleSites(); if (!vs.length) return null;
+  if (arg && vs.some(s => s.id === arg)) return site(arg);
+  if (ME.siteId && vs.some(s => s.id === ME.siteId)) return site(ME.siteId);
+  return vs[0];
+}
+function vPlant(arg) {
+  const s = pickSite(arg); if (!s) return header("Plant scorecard") + `<div class="card empty">No plant assigned to your login. Ask your regional manager.</div>`;
+  VIEW.arg = s.id;
+  const items = siteItems(s.id), st = stats(items);
+  const vs = visibleSites();
+  const sel = vs.length > 1 ? `<select data-site-pick>${vs.map(x => `<option value="${x.id}" ${x.id === s.id ? "selected" : ""}>${esc(x.number + " · " + x.name)}</option>`).join("")}</select>` : "";
+  const pillars = DB.pillars.map(p => { const x = stats(items.filter(it => it.pillar === p.code)); const mine = ME.role === "lead" && (ME.pillars || []).includes(p.code);
+    return `<div class="card click gcard" data-open-pillar="${p.code}" style="${mine ? "outline:2px solid var(--blue)" : ""}">${gauge(x.score, {size: 170, label: esc(p.code), meta: `${esc(p.name || "")}<br>${x.done} of ${x.n} complete${x.pend ? ` · ${x.pend} awaiting` : ""}`, done: x.n && x.done === x.n})}${pill(x.status)}</div>`; }).join("");
+  return header(`${esc(s.number)} · ${esc(s.name)} — Plant scorecard`, `${esc(region(s.regionId)?.name || "")}${s.division ? " · " + esc(s.division) : ""}${s.manager ? " · Plant manager: " + esc(s.manager) : ""}`,
+      sel + (canEditItems(s) ? `<button class="btn primary" data-go-items="${s.id}">📋 Action items</button>` : "")) +
+    `<div class="grid" style="grid-template-columns:320px 1fr">
+      <div class="card gcard">${gauge(st.score, {size: 260, big: true, label: "Plant readiness", meta: `${st.done} of ${st.n} items complete`, done: st.n && st.done === st.n})}${pill(st.status)}</div>
+      <div class="grid g3">${kpiCard(st.done + " / " + st.n, "Complete", "approved items")}${kpiCard(st.prog, "In progress", "")}${kpiCard(st.pend, "Awaiting approval", "pillar lead sign-off", st.pend ? "var(--amber)" : "")}
+        ${kpiCard(st.over, "Overdue", "past target date", st.over ? "var(--red)" : "")}${kpiCard(DB.pillars.filter(p => { const x = stats(items.filter(it => it.pillar === p.code)); return x.n && x.done === x.n; }).length + " / 9", "Pillars at Bronze", "")}
+        ${kpiCard(items.filter(it => it.approval === "Rejected").length, "Sent back", "rejected by a lead")}</div></div>
+    <div class="section-title">Pillars — click one to see its items</div>
+    <div class="grid g5">${pillars}</div>`;
+}
+function kpiCard(v, l, s, color = "") { return `<div class="card kpi"><span class="l">${l}</span><span class="v" style="${color ? "color:" + color : ""}">${v}</span><span class="s">${s}</span></div>`; }
+
+let ITEM_FILTER = {pillar: "All", status: "All", q: ""};
+function vItems(arg) {
+  const s = pickSite(arg); if (!s) return header("Action items") + `<div class="card empty">No plant assigned.</div>`;
+  VIEW.arg = s.id;
+  let items = siteItems(s.id);
+  const f = ITEM_FILTER;
+  if (f.pillar !== "All") items = items.filter(it => it.pillar === f.pillar);
+  if (f.status === "Overdue") items = items.filter(isOverdue);
+  else if (f.status === "Awaiting approval") items = items.filter(it => it.status === "Complete" && it.approval === "Pending");
+  else if (f.status !== "All") items = items.filter(it => it.status === f.status);
+  if (f.q) items = items.filter(it => (it.text + it.owner + it.notes + it.code).toLowerCase().includes(f.q.toLowerCase()));
+  const vs = visibleSites();
+  const sel = vs.length > 1 ? `<select data-site-pick-items>${vs.map(x => `<option value="${x.id}" ${x.id === s.id ? "selected" : ""}>${esc(x.number + " · " + x.name)}</option>`).join("")}</select>` : "";
+  return header(`${esc(s.number)} · ${esc(s.name)} — Action items`, "Click an item to update it. Mark it Complete and its pillar lead is asked to approve.",
+      sel + (canEditItems(s) ? `<button class="btn primary" data-add-item="${s.id}">＋ Add task</button>` : "")) +
+    `<div class="card"><div class="toolbar">
+      <select data-f="pillar"><option>All</option>${DB.pillars.map(p => `<option ${f.pillar === p.code ? "selected" : ""}>${p.code}</option>`).join("")}</select>
+      <select data-f="status">${["All", ...STATUSES, "Awaiting approval", "Overdue"].map(x => `<option ${f.status === x ? "selected" : ""}>${x}</option>`).join("")}</select>
+      <input type="text" data-f="q" placeholder="Search…" value="${esc(f.q)}"></div>
+      ${items.length ? `<table><tr><th>Item</th><th>Action item</th><th>Status</th><th>Approval</th><th>Owner</th><th>Target</th></tr>${items.map(it => `
+        <tr class="row" data-item="${it.id}"><td class="nowrap"><b>${esc(it.code)}</b></td><td>${esc(it.text)}${it.notes ? `<div class="muted small">${esc(it.notes)}</div>` : ""}${it.approval === "Rejected" && it.comment ? `<div class="small" style="color:var(--red)">Sent back: ${esc(it.comment)}</div>` : ""}</td>
+        <td class="nowrap">${statusTag(it)}</td><td class="nowrap">${approvalTag(it)}</td><td>${esc(it.owner)}</td>
+        <td class="nowrap" style="${isOverdue(it) ? "color:var(--red);font-weight:700" : ""}">${esc(it.due)}${isOverdue(it) ? " · overdue" : ""}</td></tr>`).join("")}</table>` : `<div class="empty">No items match.</div>`}</div>`;
+}
+const statusTag = it => `<span class="pill ${it.status === "Complete" ? "st-track" : it.status === "In progress" ? "st-prog" : "st-risk"}">${esc(it.status)}</span>`;
+const approvalTag = it => it.approval === "Approved" ? `<span class="pill ap-ok">✓ Approved</span>` : it.approval === "Pending" ? `<span class="pill ap-pend">Awaiting</span>` : it.approval === "Rejected" ? `<span class="pill ap-rej">Sent back</span>` : `<span class="muted">—</span>`;
+
+/* ---------------------------------------------------------------- views: approvals */
+function vApprovals() {
+  const q = approvalsQueue();
+  const recent = DB.items.filter(it => it.approval === "Approved" && canApprove(it)).sort((a, b) => (b.approvedAt || "").localeCompare(a.approvedAt || "")).slice(0, 8);
+  return header(ME.role === "lead" ? "My approvals" : "Approvals", ME.role === "lead" ? `Completed items for your pillars (${esc((ME.pillars || []).join(", "))}) waiting for your sign-off` : "Completed items waiting for pillar-lead sign-off") +
+    `<div class="card">${q.length ? `<table><tr><th>Site</th><th>Item</th><th>Action item & evidence</th><th>Owner</th><th></th></tr>${q.map(it => { const s = site(it.siteId);
+      return `<tr><td class="nowrap">${esc(s.number)} · ${esc(s.name)}</td><td class="nowrap"><b>${esc(it.code)}</b></td><td>${esc(it.text)}<div class="muted small">${esc(it.notes || "No evidence note")}</div></td><td>${esc(it.owner)}</td>
+      <td class="nowrap right"><button class="btn sm good" data-approve="${it.id}">✓ Approve</button> <button class="btn sm bad" data-reject="${it.id}">Send back</button></td></tr>`; }).join("")}</table>`
+      : `<div class="empty">🎉 Nothing waiting for approval.</div>`}</div>
+    ${recent.length ? `<div class="section-title">Recently approved</div><div class="card"><table><tr><th>Site</th><th>Item</th><th>Action item</th><th>Approved by</th><th>Date</th></tr>${recent.map(it => `<tr><td>${esc(site(it.siteId).number)}</td><td><b>${esc(it.code)}</b></td><td>${esc(it.text)}</td><td>${esc(it.approvedBy)}</td><td class="nowrap">${esc(it.approvedAt)}</td></tr>`).join("")}</table></div>` : ""}`;
+}
+
+/* ---------------------------------------------------------------- views: admin */
+function vSites() {
+  const list = ME.role === "global" ? DB.sites : DB.sites.filter(s => s.regionId === ME.regionId);
+  return header("Sites", ME.role === "global" ? "All sites in every region" : `Sites in ${esc(region(ME.regionId)?.name || "your region")}`, `<button class="btn primary" data-site-edit="new">＋ Add site</button>`) +
+    `<div class="card"><table><tr><th>Site #</th><th>Location</th><th>Region</th><th>Division</th><th>Plant manager</th><th>Users</th><th>Score</th><th>Active</th></tr>${list.map(s => { const x = siteStats(s.id);
+      return `<tr class="row" data-site-edit="${s.id}"><td><b>${esc(s.number)}</b></td><td>${esc(s.name)}</td><td>${esc(region(s.regionId)?.name || "")}</td><td>${esc(s.division || "—")}</td><td>${esc(s.manager || "")}</td>
+      <td>${DB.users.filter(u => u.siteId === s.id && u.active).length}</td><td>${fmtPct(x.score)}</td><td>${s.active ? "Yes" : `<span class="muted">No</span>`}</td></tr>`; }).join("")}</table></div>
+    ${ME.role === "global" ? `<div class="section-title">Regions</div><div class="card"><div class="toolbar"><button class="btn" data-region-edit="new">＋ Add region</button></div><table><tr><th>Region</th><th>Sites</th><th>Regional manager(s)</th><th></th></tr>${DB.regions.map(r => `<tr><td><b>${esc(r.name)}</b></td><td>${regionSites(r.id).length}</td><td>${esc(DB.users.filter(u => u.role === "regional" && u.regionId === r.id && u.active).map(u => u.name).join(", ") || "—")}</td><td class="right"><button class="btn sm" data-region-edit="${r.id}">Rename</button></td></tr>`).join("")}</table></div>` : ""}`;
+}
+function vUsers() {
+  const list = DB.users.filter(u => ME.role === "global" || canManageUser(u) || u.id === ME.id);
+  return header("Users & logins", ME.role === "global" ? "Everyone who can sign in" : "CI managers and pillar leads for the sites in your region", `<button class="btn primary" data-user-edit="new">＋ Add login</button>`) +
+    `<div class="card"><table><tr><th>Name</th><th>Username</th><th>Role</th><th>Scope</th><th>Pillars</th><th>Active</th></tr>${list.map(u => { const s = site(u.siteId), r = region(u.regionId);
+      return `<tr class="row" data-user-edit="${u.id}"><td><b>${esc(u.name)}</b></td><td>${esc(u.username)}</td><td>${ROLE_LABEL[u.role]}</td><td>${esc(u.role === "global" ? "All regions" : u.role === "regional" ? (r?.name || "") : s ? s.number + " · " + s.name : "")}</td>
+      <td>${esc(u.role === "lead" ? (u.pillars || []).join(", ") : "")}</td><td>${u.active ? "Yes" : `<span class="muted">No</span>`}</td></tr>`; }).join("")}</table></div>`;
+}
+function vSettings() {
+  return header("Settings", "Company-wide rules, data and activity") +
+    `<div class="grid g2"><div class="card"><h3>Scoring rule</h3>
+      <label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" data-setting="approvalRequired" ${DB.settings.approvalRequired ? "checked" : ""}> An item counts as complete only after pillar-lead approval</label>
+      <p class="hint">Score = (Complete + 0.5 × In progress) ÷ items. When approval is required, a completed item waiting for approval counts as in progress.</p>
+      <label>Company name</label><input type="text" data-company value="${esc(DB.company)}"></div>
+     <div class="card"><h3>Data</h3><p class="hint">Prototype: data is saved in this browser on this computer. Export a backup file any time.</p>
+      <div class="toolbar"><button class="btn" data-act="export">⬇ Export backup</button><label class="btn" style="margin:0">⬆ Import backup<input type="file" accept=".json" data-act="import" class="hidden"></label></div>
+      <div class="toolbar"><button class="btn" data-act="clear-progress">Start fresh: clear all progress</button><button class="btn bad" data-act="reset-demo">Reset demo workspace</button></div></div></div>
+    <div class="section-title">Activity log</div><div class="card"><table><tr><th>When</th><th>Who</th><th>What</th></tr>${DB.audit.slice(0, 60).map(a => `<tr><td class="nowrap small">${esc(a.at)}</td><td class="nowrap">${esc(a.who)}</td><td>${esc(a.what)}</td></tr>`).join("")}</table></div>`;
+}
+
+/* ---------------------------------------------------------------- modals */
+function modal(title, body, footer) {
+  $("#modal-root").innerHTML = `<div class="modal-bg" data-close-bg><div class="modal" role="dialog" aria-modal="true"><header><h3>${title}</h3><div style="flex:1"></div><button class="btn sm" data-close>✕</button></header><div class="body">${body}</div><footer>${footer}</footer></div></div>`;
+  const first = $("#modal-root input:not([type=checkbox]),#modal-root select,#modal-root textarea"); if (first) first.focus();
+}
+const closeModal = () => $("#modal-root").innerHTML = "";
+function itemModal(id, siteId) {
+  const it = id ? DB.items.find(x => x.id === id) : {siteId, pillar: DB.pillars[0].code, status: "Not started", text: "", owner: "", due: "", notes: "", custom: true};
+  const s = site(it.siteId), edit = canEditItems(s);
+  const dis = edit ? "" : "disabled";
+  modal(id ? `${esc(it.code)} · ${esc(s.number)}` : "Add task",
+    `${id ? `<p style="margin:12px 0 4px;font-weight:600">${esc(it.text)}</p>` : `<label>Action item</label><textarea rows="2" data-m="text"></textarea>`}
+     <div class="two"><div><label>Pillar</label><select data-m="pillar" ${id ? "disabled" : ""}>${DB.pillars.map(p => `<option ${p.code === it.pillar ? "selected" : ""}>${p.code}</option>`).join("")}</select></div>
+     <div><label>Status</label><select data-m="status" ${dis}>${STATUSES.map(x => `<option ${x === it.status ? "selected" : ""}>${x}</option>`).join("")}</select></div>
+     <div><label>Owner</label><input type="text" data-m="owner" value="${esc(it.owner)}" ${dis}></div>
+     <div><label>Target date</label><input type="date" data-m="due" value="${esc(it.due)}" ${dis}></div></div>
+     <label>Notes / evidence</label><textarea rows="3" data-m="notes" ${dis} placeholder="What was done, where the evidence is">${esc(it.notes)}</textarea>
+     ${id ? `<p class="small muted" style="margin-top:12px">Approval: ${approvalTag(it)} ${it.approvedBy ? `by ${esc(it.approvedBy)} on ${esc(it.approvedAt)}` : ""}${it.comment ? `<br>Comment: ${esc(it.comment)}` : ""}</p>` : ""}`,
+    `${id && canApprove(it) && it.status === "Complete" && it.approval === "Pending" ? `<button class="btn good" data-approve="${it.id}">✓ Approve</button><button class="btn bad" data-reject="${it.id}">Send back</button>` : ""}
+     ${id && edit && it.custom ? `<button class="btn bad" data-del-item="${it.id}">Delete</button>` : ""}
+     <button class="btn" data-close>Cancel</button>${edit ? `<button class="btn primary" data-save-item="${id || ""}" data-site="${it.siteId}">Save</button>` : ""}`);
+}
+function saveItem(id, siteId) {
+  const v = k => $(`#modal-root [data-m="${k}"]`)?.value ?? "";
+  const s = site(siteId); if (!canEditItems(s)) return toast("Not allowed");
+  if (!id) {
+    const text = v("text").trim(); if (!text) return toast("Type the action item");
+    const pillar = v("pillar"); const n = DB.items.filter(it => it.siteId === siteId && it.pillar === pillar).length + 1;
+    const it = {id: uid("it"), siteId, pillar, code: `${pillar}-${n}`, text, status: v("status"), owner: v("owner"), due: v("due"), notes: v("notes"), approval: "", approvedBy: "", approvedAt: "", comment: "", custom: true};
+    if (it.status === "Complete") it.approval = "Pending";
+    DB.items.push(it); log(`Added task ${it.code} at ${s.number}`);
+  } else {
+    const it = DB.items.find(x => x.id === id); const was = it.status;
+    it.status = v("status"); it.owner = v("owner"); it.due = v("due"); it.notes = v("notes");
+    if (it.status === "Complete" && was !== "Complete") { it.approval = "Pending"; it.comment = ""; }
+    if (it.status !== "Complete" && was === "Complete") { it.approval = ""; it.approvedBy = ""; it.approvedAt = ""; }
+    log(`Updated ${it.code} at ${s.number}: ${was} → ${it.status}`);
+  }
+  save(); closeModal(); render(); toast("Saved");
+}
+function decide(id, ok) {
+  const it = DB.items.find(x => x.id === id); if (!it || !canApprove(it)) return toast("Not allowed");
+  if (ok) { it.approval = "Approved"; it.approvedBy = ME.name; it.approvedAt = today(); it.comment = ""; log(`Approved ${it.code} at ${site(it.siteId).number}`); save(); closeModal(); render(); toast("Approved ✓"); return; }
+  modal("Send back to the CI manager", `<label>Reason (required)</label><textarea rows="3" data-reason placeholder="What is missing?"></textarea>`,
+    `<button class="btn" data-close>Cancel</button><button class="btn bad" data-confirm-reject="${id}">Send back</button>`);
+}
+function siteModal(id) {
+  const s = id === "new" ? {number: "", name: "", country: "", regionId: ME.role === "regional" ? ME.regionId : DB.regions[0]?.id, division: "", manager: "", lat: "", lon: "", active: true} : site(id);
+  if (id !== "new" && !canManageSite(s)) return toast("Not allowed");
+  modal(id === "new" ? "Add site" : `Edit ${esc(s.number)}`,
+    `<div class="two"><div><label>Site #</label><input type="text" data-s="number" value="${esc(s.number)}"></div><div><label>Location (city, state)</label><input type="text" data-s="name" value="${esc(s.name)}"></div>
+     <div><label>Country</label><input type="text" data-s="country" value="${esc(s.country)}"></div><div><label>Plant manager</label><input type="text" data-s="manager" value="${esc(s.manager)}"></div>
+     <div><label>Region</label><select data-s="regionId" ${ME.role === "regional" ? "disabled" : ""}>${DB.regions.map(r => `<option value="${r.id}" ${r.id === s.regionId ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
+     <div><label>Division</label><select data-s="division"><option value="">— choose —</option>${DIVISIONS.map(d => `<option ${d === s.division ? "selected" : ""}>${esc(d)}</option>`).join("")}</select></div>
+     <div><label>Latitude</label><input type="number" step="0.01" data-s="lat" value="${esc(s.lat)}"></div><div><label>Longitude</label><input type="number" step="0.01" data-s="lon" value="${esc(s.lon)}"></div></div>
+     <label>Map position — click the map to place the site</label>${worldMap(s.lat !== "" && s.lat != null ? [{...s, id: "tmp"}] : [], {bubbles: false, pick: true})}
+     ${id !== "new" ? `<label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" data-s="active" ${s.active ? "checked" : ""}> Site active (inactive sites leave every total)</label>` : `<p class="hint">A new site starts with the ${DB.template.length} Bronze items ready to work on.</p>`}`,
+    `<button class="btn" data-close>Cancel</button><button class="btn primary" data-save-site="${id}">Save</button>`);
+}
+function saveSite(id) {
+  const v = k => $(`#modal-root [data-s="${k}"]`);
+  const rec = {number: v("number").value.trim(), name: v("name").value.trim(), country: v("country").value.trim(), manager: v("manager").value.trim(),
+               regionId: ME.role === "regional" ? ME.regionId : v("regionId").value, division: v("division").value,
+               lat: v("lat").value === "" ? null : +v("lat").value, lon: v("lon").value === "" ? null : +v("lon").value};
+  if (!rec.number || !rec.name) return toast("Site # and location are required");
+  if (DB.sites.some(s => s.number === rec.number && s.id !== id)) return toast("That site # already exists");
+  if (!canManageSite({regionId: rec.regionId})) return toast("Not allowed");
+  if (id === "new") { const s = {id: uid("site"), ...rec, active: true}; DB.sites.push(s); DB.items.push(...itemsForSite(s.id)); log(`Added site ${s.number} · ${s.name}`); }
+  else { const s = site(id); if (!canManageSite(s)) return toast("Not allowed"); Object.assign(s, rec, {active: v("active").checked}); log(`Edited site ${s.number}`); }
+  save(); closeModal(); render(); toast("Site saved");
+}
+function regionModal(id) {
+  if (ME.role !== "global") return;
+  const r = id === "new" ? {name: ""} : region(id);
+  modal(id === "new" ? "Add region" : "Rename region", `<label>Region name</label><input type="text" data-r="name" value="${esc(r.name)}">`,
+    `<button class="btn" data-close>Cancel</button><button class="btn primary" data-save-region="${id}">Save</button>`);
+}
+function userModal(id) {
+  const u = id === "new" ? {name: "", username: "", role: ME.role === "regional" ? "ci" : "ci", regionId: ME.regionId || DB.regions[0]?.id, siteId: "", pillars: [], active: true} : DB.users.find(x => x.id === id);
+  if (id !== "new" && !canManageUser(u) && u.id !== ME.id) return toast("Not allowed");
+  const roles = ME.role === "global" ? ["global", "regional", "ci", "lead"] : ["ci", "lead"];
+  const sites = ME.role === "global" ? activeSites() : regionSites(ME.regionId);
+  modal(id === "new" ? "Add login" : `Edit ${esc(u.name)}`,
+    `<div class="two"><div><label>Full name</label><input type="text" data-u="name" value="${esc(u.name)}"></div><div><label>Username</label><input type="text" data-u="username" value="${esc(u.username)}"></div>
+     <div><label>Role</label><select data-u="role">${roles.map(r => `<option value="${r}" ${r === u.role ? "selected" : ""}>${ROLE_LABEL[r]}</option>`).join("")}</select></div>
+     <div data-show="regional"><label>Region</label><select data-u="regionId">${DB.regions.map(r => `<option value="${r.id}" ${r.id === u.regionId ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</select></div>
+     <div data-show="ci lead"><label>Site</label><select data-u="siteId">${sites.map(s => `<option value="${s.id}" ${s.id === u.siteId ? "selected" : ""}>${esc(s.number + " · " + s.name)}</option>`).join("")}</select></div></div>
+     <div data-show="lead"><label>Pillars this lead approves</label><div class="chips">${DB.pillars.map(p => `<label class="chip" style="margin:0"><input type="checkbox" data-pillar="${p.code}" ${(u.pillars || []).includes(p.code) ? "checked" : ""}> ${p.code}</label>`).join("")}</div></div>
+     <div class="two"><div><label>${id === "new" ? "Temporary password" : "New password (leave blank to keep)"}</label><input type="text" data-u="pw" placeholder="${id === "new" ? "at least 6 characters" : ""}"></div>
+     ${id !== "new" ? `<div><label>&nbsp;</label><label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" data-u="active" ${u.active ? "checked" : ""}> Login active</label></div>` : ""}</div>
+     <p class="hint">The person is asked to choose their own password at first sign-in.</p>`,
+    `<button class="btn" data-close>Cancel</button><button class="btn primary" data-save-user="${id}">Save</button>`);
+  const sync = () => { const r = $('#modal-root [data-u="role"]').value; $("#modal-root").querySelectorAll("[data-show]").forEach(el => el.classList.toggle("hidden", !el.dataset.show.split(" ").includes(r))); };
+  $('#modal-root [data-u="role"]').addEventListener("change", sync); sync();
+}
+function saveUser(id) {
+  const v = k => $(`#modal-root [data-u="${k}"]`);
+  const role = v("role").value;
+  const rec = {name: v("name").value.trim(), username: v("username").value.trim().toLowerCase(), role,
+               regionId: role === "regional" ? v("regionId").value : "", siteId: ["ci", "lead"].includes(role) ? v("siteId").value : "",
+               pillars: role === "lead" ? [...$("#modal-root").querySelectorAll("[data-pillar]:checked")].map(x => x.dataset.pillar) : []};
+  if (["ci", "lead"].includes(role)) rec.regionId = site(rec.siteId)?.regionId || "";
+  if (!rec.name || !rec.username) return toast("Name and username are required");
+  if (DB.users.some(u => u.username === rec.username && u.id !== id)) return toast("Username already taken");
+  if (["ci", "lead"].includes(role) && !rec.siteId) return toast("Choose a site");
+  if (role === "lead" && !rec.pillars.length) return toast("Choose at least one pillar");
+  if (!canManageUser({...rec})) return toast("Not allowed");
+  const pw = v("pw").value;
+  if (id === "new") { if (pw.length < 6) return toast("Temporary password: at least 6 characters");
+    const salt = uid("s"); DB.users.push({id: uid("u"), ...rec, salt, pw: hashPw(pw, salt), active: true, mustChange: true}); log(`Created login ${rec.username} (${ROLE_LABEL[role]})`); }
+  else { const u = DB.users.find(x => x.id === id); Object.assign(u, rec, {active: v("active").checked});
+    if (pw) { if (pw.length < 6) return toast("Password: at least 6 characters"); u.salt = uid("s"); u.pw = hashPw(pw, u.salt); u.mustChange = true; }
+    log(`Edited login ${u.username}`); }
+  save(); closeModal(); render(); toast("Login saved");
+}
+function changePwModal(forced) {
+  modal(forced ? "Choose your password" : "Change password", `${forced ? `<p class="hint">Welcome! Please choose your own password.</p>` : ""}<label>New password</label><input type="password" data-p="a"><label>Repeat</label><input type="password" data-p="b">`,
+    `${forced ? "" : `<button class="btn" data-close>Cancel</button>`}<button class="btn primary" data-save-pw="1">Save</button>`);
+}
+
+/* ---------------------------------------------------------------- present mode (CEO) */
+let PRES = {i: 0, slides: []};
+function openPresent(arg) {
+  const regs = ME.role === "global" ? DB.regions.filter(r => regionSites(r.id).length) : [region(ME.regionId)];
+  PRES.slides = ME.role === "global" ? ["global", ...regs.map(r => r.id)] : [ME.regionId];
+  PRES.i = arg && arg !== "1" ? Math.max(0, PRES.slides.indexOf(arg)) : 0;
+  $("#present").classList.remove("hidden"); drawPresent(); document.documentElement.requestFullscreen?.().catch(() => {});
+}
+function drawPresent() {
+  const k = PRES.slides[PRES.i], P = $("#present"); let body = "";
+  const date = new Date().toLocaleDateString(undefined, {month: "long", day: "numeric", year: "numeric"});
+  if (k === "global") {
+    const st = stats(DB.items.filter(it => site(it.siteId)?.active)); const regs = DB.regions.filter(r => regionSites(r.id).length);
+    const bronze = activeSites().filter(s => { const x = siteStats(s.id); return x.n && x.done === x.n; }).length;
+    body = `<div class="ptop"><div><h1>${esc(DB.company)} — GPS Bronze readiness</h1><div class="psub">Company overview · ${date}</div></div>${presNav()}</div>
+      <div class="grid" style="grid-template-columns:360px 1fr;margin-top:24px"><div class="card gcard">${gauge(st.score, {size: 320, big: true, label: "Company readiness", meta: `${st.done} of ${st.n} items complete`})}
+        <div class="grid g3" style="width:100%;margin-top:14px">${kpi(regs.length, "Regions")}${kpi(activeSites().length, "Sites")}${kpi(bronze, "At Bronze")}</div></div>
+        <div class="card">${worldMap(activeSites())}</div></div>
+      <div class="grid g4" style="margin-top:18px">${regs.map(r => { const x = regionStats(r.id); return `<div class="card gcard">${gauge(x.score, {size: 210, label: esc(r.name), meta: `${regionSites(r.id).length} sites`})}</div>`; }).join("")}</div>`;
+  } else {
+    const r = region(k), ss = regionSites(k), st = regionStats(k);
+    body = `<div class="ptop"><div><h1>${esc(r.name)} — regional readiness</h1><div class="psub">${ss.length} plants · ${date}</div></div>${presNav()}</div>
+      <div class="grid" style="grid-template-columns:340px 1fr;margin-top:24px"><div class="card gcard">${gauge(st.score, {size: 300, big: true, label: "Region overall", meta: `${st.done} of ${st.n} items complete`})}</div>
+      <div class="grid g4">${ss.map(s => { const x = siteStats(s.id); return `<div class="card gcard">${gauge(x.score, {size: 170, label: esc(s.number + " · " + s.name), meta: `${x.done}/${x.n} complete`})}</div>`; }).join("")}</div></div>`;
+  }
+  P.innerHTML = body + `<div class="dots">${PRES.slides.map((_, i) => `<i class="${i === PRES.i ? "on" : ""}"></i>`).join("")}</div>`;
+  animateGauges(P);
+}
+const presNav = () => `<div class="pnav"><button data-pres="-1">◀</button><button data-pres="1">▶</button><button data-pres="x">Exit ✕</button></div>`;
+function closePresent() { $("#present").classList.add("hidden"); if (document.fullscreenElement) document.exitFullscreen?.(); }
+
+/* ---------------------------------------------------------------- login */
+function renderDemoAccounts() {
+  const box = $("#demo-accts");
+  if (!DB.settings.demo) { box.innerHTML = ""; return; }
+  const demo = SEED.users.map(u => `<button data-demo-login="${esc(u.username)}" data-pw="${esc(u.password)}" title="${esc(u.username)} / ${esc(u.password)}">${esc(ROLE_LABEL[u.role])}${u.label ? " · " + esc(u.label) : ""}</button>`).join("");
+  box.innerHTML = `<b>Demo logins</b> (password <code>demo123</code>) — click to sign in:<br>${demo}`;
+}
+function signIn(username, pw) {
+  const u = DB.users.find(x => x.username === username.trim().toLowerCase() && x.active);
+  if (!u || u.pw !== hashPw(pw, u.salt)) { $("#lg-err").textContent = "Wrong username or password."; return; }
+  ME = u; sessionStorage.setItem("gps_me", u.id); log("Signed in");
+  save(); startApp(); if (u.mustChange) changePwModal(true);
+}
+function startApp() {
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+  go({global: "overview", regional: "region", ci: "plant", lead: "approvals"}[ME.role]);
+}
+function signOut() { log("Signed out"); save(); ME = null; sessionStorage.removeItem("gps_me"); closeModal(); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); $("#lg-pass").value = ""; renderDemoAccounts(); }
+
+/* ---------------------------------------------------------------- events */
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-nav],[data-present],[data-pres],[data-act],[data-open-region],[data-open-site],[data-open-pillar],[data-go-items],[data-add-item],[data-item],[data-save-item],[data-approve],[data-reject],[data-confirm-reject],[data-del-item],[data-site-edit],[data-save-site],[data-region-edit],[data-save-region],[data-user-edit],[data-save-user],[data-save-pw],[data-close],[data-close-bg],[data-div],[data-demo-login],.pin,.rbubble,.map-wrap[data-pick]");
+  if (!t) return;
+  const d = t.dataset;
+  if (d.closeBg !== undefined && e.target !== t) return;
+  if (t.matches(".map-wrap[data-pick]") && !e.target.closest(".pin")) {
+    const svg = t.querySelector("svg"), b = svg.getBoundingClientRect(); const x = (e.clientX - b.left) / b.width * MAP_W, y = (e.clientY - b.top) / b.height * MAP_H;
+    const [lat, lon] = unproj(x, y); $('#modal-root [data-s="lat"]').value = lat.toFixed(2); $('#modal-root [data-s="lon"]').value = lon.toFixed(2);
+    svg.querySelectorAll(".pin").forEach(p => p.remove());
+    svg.insertAdjacentHTML("beforeend", `<g class="pin"><circle class="dot" cx="${x}" cy="${y}" r="5" fill="var(--blue)"/></g>`); return;
+  }
+  if (t.matches(".pin") && t.dataset.site && !t.closest("#present")) return go("plant", t.dataset.site);
+  if (t.matches(".rbubble") && !t.closest("#present")) return go(ME.role === "global" ? "region" : "region", t.dataset.region);
+  if (d.nav) return go(d.nav);
+  if (d.present) return openPresent(d.present);
+  if (d.pres) { if (d.pres === "x") return closePresent(); PRES.i = (PRES.i + +d.pres + PRES.slides.length) % PRES.slides.length; return drawPresent(); }
+  if (d.openRegion) return go("region", d.openRegion);
+  if (d.openSite) return go("plant", d.openSite);
+  if (d.openPillar) { ITEM_FILTER = {pillar: d.openPillar, status: "All", q: ""}; return go("items", VIEW.arg); }
+  if (d.goItems) { ITEM_FILTER = {pillar: "All", status: "All", q: ""}; return go("items", d.goItems); }
+  if (d.addItem) return itemModal(null, d.addItem);
+  if (d.item) return itemModal(d.item);
+  if (d.saveItem !== undefined) return saveItem(d.saveItem, d.site);
+  if (d.approve) return decide(d.approve, true);
+  if (d.reject) return decide(d.reject, false);
+  if (d.confirmReject) { const reason = $("#modal-root [data-reason]").value.trim(); if (!reason) return toast("Please give a reason");
+    const it = DB.items.find(x => x.id === d.confirmReject); if (!canApprove(it)) return toast("Not allowed");
+    it.approval = "Rejected"; it.status = "In progress"; it.comment = reason; it.approvedBy = ME.name; it.approvedAt = today();
+    log(`Sent back ${it.code} at ${site(it.siteId).number}: ${reason}`); save(); closeModal(); render(); return toast("Sent back to the CI manager"); }
+  if (d.delItem) { const it = DB.items.find(x => x.id === d.delItem); if (!it.custom || !canEditItems(site(it.siteId))) return;
+    if (!confirm("Delete this task?")) return; DB.items = DB.items.filter(x => x.id !== it.id); log(`Deleted task ${it.code}`); save(); closeModal(); return render(); }
+  if (d.siteEdit) return siteModal(d.siteEdit);
+  if (d.saveSite) return saveSite(d.saveSite);
+  if (d.regionEdit) return regionModal(d.regionEdit);
+  if (d.saveRegion) { const name = $('#modal-root [data-r="name"]').value.trim(); if (!name) return toast("Name required");
+    if (d.saveRegion === "new") DB.regions.push({id: uid("reg"), name}); else region(d.saveRegion).name = name; log(`Region saved: ${name}`); save(); closeModal(); return render(); }
+  if (d.userEdit) return userModal(d.userEdit);
+  if (d.saveUser) return saveUser(d.saveUser);
+  if (d.savePw) { const a = $('#modal-root [data-p="a"]').value, b = $('#modal-root [data-p="b"]').value;
+    if (a.length < 6) return toast("At least 6 characters"); if (a !== b) return toast("Passwords do not match");
+    ME.salt = uid("s"); ME.pw = hashPw(a, ME.salt); ME.mustChange = false; log("Changed own password"); save(); closeModal(); return toast("Password saved"); }
+  if (d.close !== undefined || d.closeBg !== undefined) return closeModal();
+  if (d.div) { DIV_FILTER = d.div; return go("overview"); }
+  if (d.demoLogin) { $("#lg-user").value = d.demoLogin; $("#lg-pass").value = d.pw; return signIn(d.demoLogin, d.pw); }
+  if (d.act === "logout") return signOut();
+  if (d.act === "chpw") return changePwModal(false);
+  if (d.act === "export") { const blob = new Blob([JSON.stringify(DB, null, 1)], {type: "application/json"}); const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = `gps-scorecard-backup-${today()}.json`; a.click(); log("Exported backup"); save(); return; }
+  if (d.act === "clear-progress") { if (ME.role !== "global" || !confirm("Clear ALL progress for every site? Sites, users and items stay.")) return;
+    DB.items.forEach(it => Object.assign(it, {status: "Not started", owner: "", due: "", notes: "", approval: "", approvedBy: "", approvedAt: "", comment: ""}));
+    DB.settings.demo = false; log("Cleared all progress (start fresh)"); save(); return render(); }
+  if (d.act === "reset-demo") { if (ME.role !== "global" || !confirm("Reset the whole workspace to the demo data? Everything entered is lost.")) return;
+    DB = freshData(true); save(); return signOut(); }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.matches("[data-site-pick]")) return go("plant", t.value);
+  if (t.matches("[data-site-pick-items]")) return go("items", t.value);
+  if (t.matches("[data-region-pick]")) return go("region", t.value);
+  if (t.matches("[data-f]")) { ITEM_FILTER[t.dataset.f] = t.value; return go("items", VIEW.arg); }
+  if (t.matches("[data-setting]") && ME.role === "global") { DB.settings[t.dataset.setting] = t.checked; log(`Setting ${t.dataset.setting} = ${t.checked}`); save(); return render(); }
+  if (t.matches("[data-company]") && ME.role === "global") { DB.company = t.value.trim() || DB.company; save(); return render(); }
+  if (t.matches('[data-act="import"]') && ME.role === "global") { const f = t.files[0]; if (!f) return; const rd = new FileReader();
+    rd.onload = () => { try { const x = JSON.parse(rd.result); if (!x.sites || !x.users || !x.items) throw 0; if (!confirm("Replace all data with this backup?")) return; DB = x; save(); toast("Backup restored"); signOut(); } catch (err) { toast("Not a valid backup file"); } };
+    rd.readAsText(f); }
+});
+document.addEventListener("input", e => { if (e.target.matches('[data-f="q"]')) { ITEM_FILTER.q = e.target.value; clearTimeout(window._q); window._q = setTimeout(() => { go("items", VIEW.arg); const i = $('[data-f="q"]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); } });
+document.addEventListener("keydown", e => {
+  if (!$("#present").classList.contains("hidden")) { if (e.key === "Escape") closePresent(); if (e.key === "ArrowRight") { PRES.i = (PRES.i + 1) % PRES.slides.length; drawPresent(); } if (e.key === "ArrowLeft") { PRES.i = (PRES.i - 1 + PRES.slides.length) % PRES.slides.length; drawPresent(); } }
+  else if (e.key === "Escape") closeModal();
+});
+$("#login-form").addEventListener("submit", e => { e.preventDefault(); signIn($("#lg-user").value, $("#lg-pass").value); });
+
+/* ---------------------------------------------------------------- boot */
+load();
+$("#lg-company").textContent = DB.company || "GPS Scorecard";
+renderDemoAccounts();
+const sid = sessionStorage.getItem("gps_me");
+if (sid) { const u = DB.users.find(x => x.id === sid && x.active); if (u) { ME = u; startApp(); } }
+</script>
+</body>
+</html>
