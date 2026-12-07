@@ -112,7 +112,7 @@ def filler(prog, seed, today):
         used = {}
         for r in range(A.bps.FIRST, A.CI_LAST + 1):
             lv = t[f"K{r}"].value
-            if lv in TASKS and t[f"C{r}"].value in (None, ""):
+            if lv in TASKS and t[f"C{r}"].value in (None, "") and not A.MATURITY.get(t[f"A{r}"].value, {}).get(lv):   # real assessment items first
                 key = (t[f"A{r}"].value, lv)
                 n = used.get(key, 0)
                 if A.LEVELS.index(lv) <= top and n < len(TASKS[lv]):
@@ -182,11 +182,11 @@ def main(src, out):
             bronze = dt.datetime(2027, 3 + (ri * 4 + pi) % 9, 28)
             tg = [add_months(bronze, m) for m in LEVEL_MONTHS]
             lvl = LEVELS[k % len(LEVELS)]
-            p.update(ci=ci, email=slug_email(ci), target=tg[min(int(lvl), 3)], level=lvl, region=reg)
+            p.update(ci=ci, email=slug_email(ci), target=tg[min(int(lvl), 3)], level=lvl, region=reg, division=div)
             path = os.path.join(dirs["ci"], f"CI_Manager_Scorecard_{p['number']}_{A.slug(p['location'])}.xlsx")
             info = {"number": p["number"], "location": p["location"], "region": reg, "manager": p["manager"] or f"{FIRST[k % 20]} {LAST[(k + 5) % 20]}",
                     "ci": ci, "ci_email": p["email"], "rm": rm, "rm_email": slug_email(rm), "target": tg[0],
-                    "target_silver": tg[1], "target_gold": tg[2], "target_platinum": tg[3], "goals": GOALS}
+                    "target_silver": tg[1], "target_gold": tg[2], "target_platinum": tg[3], "goals": GOALS, "division": div}
             A.plant_file(src, path, info, fill=filler(p["level"], p["number"], today))
             p["file"] = path
             files.append(path)
@@ -199,7 +199,7 @@ def main(src, out):
         row = reports[p["file"]]
         assert row[0] == p["number"], (row[0], p["number"])
         return (p["number"], p["location"], p["region"], p["lat"], p["lon"],
-                {"summary": row[2:17], "ci": p["ci"], "email": p["email"], "target": p["target"]})
+                {"summary": row[2:17], "ci": p["ci"], "email": p["email"], "target": p["target"], "division": p["division"]})
 
     all_plants = []
     for cont, reg, div, rm, area in REGIONS:

@@ -1,3 +1,5 @@
 *.xlsx
 out/
 __pycache__/
+maturity_config.py
+maturity_extra.json

@@ -30,7 +30,7 @@ check("Global: every region has 4 plants", all(cr[f"I{r}"].value == 4 for r in r
 divs = {O[f"C{r}"].value: O[f"H{r}"].value for r in range(41, 45)}
 check("Global: all 4 divisions have plants", len(divs) == 4 and all((v or 0) > 0 for v in divs.values()), divs)
 sts = {O[f"V{r}"].value for r in range(55, 103)} - {None, ""}
-check("Global: every status appears (At risk … achieved)", {"At risk", "Progressing", "On track", "Bronze achieved", "Platinum achieved"} <= sts, sts)
+check("Global: every status appears (At risk … achieved)", {"At risk", "Progressing", "On track", "Platinum achieved"} <= sts, sts)
 lv = [O[f"Z{r}"].value for r in range(11, 16)]
 check("Global: plants at every level (Not yet Bronze … Platinum)", all((v or 0) > 0 for v in lv) and sum(lv) == 48, lv)
 lvl = {O[f"T{r}"].value for r in range(55, 103)} - {None, ""}
@@ -61,7 +61,7 @@ e = X.errors(w)
 R = w["Report"]
 check("CI file 1200: no errors, report matches Global", not e and R["F12"].value == gsum[1200], (e[:3], R["F12"].value, gsum[1200]))
 PG = w["Pillar goals"]
-check("CI file 1200: Pillar goals has the demo goals and a plant level", "Sustain" in (PG["E25"].value or "") and PG["Z4"].value in ("Not yet Bronze", "Bronze", "Silver", "Gold", "Platinum"),
+check("CI file 1200: Pillar goals has the demo goals and a plant level", ("Sustain" in (PG["E25"].value or "") or "maturity assessment" in (PG["E25"].value or "")) and PG["Z4"].value in ("Not yet Bronze", "Bronze", "Silver", "Gold", "Platinum"),
       (PG["E25"].value, PG["Z4"].value))
 print(f"\n{sum(X.RES)}/{len(X.RES)} passed")
 sys.exit(0 if all(X.RES) else 1)

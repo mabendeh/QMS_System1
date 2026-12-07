@@ -15,6 +15,9 @@ import zipfile
 
 from openpyxl import load_workbook
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import build_excel_app as APP  # noqa: E402
+
 ROOT = os.path.join(sys.argv[1], "GPS Scorecard")
 CI = os.path.join(ROOT, "CI Manager")
 RM = os.path.join(ROOT, "Regional Manager", "Regional_Manager_Scorecard.xlsx")
@@ -95,7 +98,7 @@ def main():
     # ===================================================================== CI Manager updates action items
     wb = load_workbook(P)
     t = wb["Action items"]
-    rows = [r for r in range(5, 401) if t[f"C{r}"].value not in (None, "")]
+    rows = [r for r in range(5, 701) if t[f"C{r}"].value not in (None, "") and t[f"K{r}"].value == "Bronze"]
     n = len(rows)
     today = dt.datetime.combine(dt.date.today(), dt.time())
     for r in rows[:6]:                                   # 6 complete + approved
@@ -107,6 +110,7 @@ def main():
     t[f"F{rows[10]}"] = today - dt.timedelta(days=5)
     t[f"F{rows[11]}"] = today - dt.timedelta(days=2)
     wb["Plant info"]["D13"] = "rm@example.com"
+    wb["Plant info"]["D18"] = "Dry Mix / Frozen"
     p1 = tmp("ci.xlsx")
     wb.save(p1)
     w = recalc(p1)
@@ -125,6 +129,10 @@ def main():
           (w["Pillar goals"]["Z4"].value, w["Pillar goals"]["Z3"].value))
     mail = load_workbook(p1)["Report"]["C14"].value
     check("CI Report has an e-mail link to the Regional Manager", isinstance(mail, str) and "mailto:" in mail)
+    check("CI: division picked in Plant info shows on My plant and Report", "Dry Mix / Frozen" in (w["My plant"]["C3"].value or "")
+          and "Dry Mix / Frozen" in (w["Report"]["C17"].value or ""), (w["My plant"]["C3"].value, w["Report"]["C17"].value))
+    pi = load_workbook(p1)["Plant info"]
+    check("CI Plant info: Division has a dropdown of the 4 divisions", any("D18" in str(d.sqref) and "Tortilla" in d.formula1 for d in pi.data_validations.dataValidation))
 
     # ===================================================================== Regional pastes it
     wb = load_workbook(RM)
@@ -133,6 +141,7 @@ def main():
     for k, v in enumerate(row):
         S.cell(row=r, column=3 + k, value=v)
     S[f"U{r}"], S[f"V{r}"] = "Casey CI", "casey@example.com"
+    S[f"AN{r}"] = "Tortilla"                                            # plant's own division
     wb["Continents & regions"]["F6"] = "Morgan RM"
     p2 = tmp("rm.xlsx")
     wb.save(p2)
@@ -140,6 +149,7 @@ def main():
     e = errors(w)
     check("Regional: no errors after paste", not e, e[:8])
     S = w["Sites"]
+    check("Regional Sites: plant division overrides the region's", S[f"AB{r}"].value == "Tortilla", S[f"AB{r}"].value)
     check("Regional Sites: score and status computed", abs(S[f"Y{r}"].value - exp) < 1e-6 and S[f"Z{r}"].value in ("At risk", "Progressing", "On track"),
           (S[f"Y{r}"].value, S[f"Z{r}"].value))
     G = w["My region"]
@@ -157,7 +167,7 @@ def main():
     grow = [RG.cell(row=r, column=c).value for c in range(3, 21)]
     check("Report to Global row = pasted row + region", grow[:6] == row[:6] and grow[17] not in (None, ""), grow)
     rows_g = [[RG.cell(row=rr, column=c).value for c in range(3, 21)] for rr in range(6, 66)]
-    loc_g = [[RG.cell(row=rr, column=c).value for c in (23, 24)] for rr in range(6, 66)]
+    loc_g = [[RG.cell(row=rr, column=c).value for c in (23, 24, 25)] for rr in range(6, 66)]
     MD = w["Map Data"]
     xs = [MD[f"O{k}"].value for k in range(2, 9)]
     check("Map (fit): all 7 plants inside the view", all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in xs), xs)
@@ -167,7 +177,9 @@ def main():
     check("Map legend: 7 on the map, 0 missing a location", M["W20"].value == 7 and M["W22"].value == 0, (M["W20"].value, M["W22"].value))
     land_in = sum(isinstance(MD[f"C{k}"].value, (int, float)) for k in range(2, 16000))
     check("Map (fit): zoomed (only part of the world's land shown)", 200 < land_in < 6000, land_in)
-    check("Report to Global carries latitude / longitude", all(isinstance(v, (int, float)) for v in loc_g[0]), loc_g[0])
+    check("Report to Global carries latitude / longitude", all(isinstance(v, (int, float)) for v in loc_g[0][:2]), loc_g[0])
+    i1200 = [x[0] for x in rows_g].index(1200)
+    check("Report to Global carries the plant division", loc_g[i1200][2] == "Tortilla", loc_g[i1200])
     wb_w = load_workbook(p2)
     wb_w["Map"]["C6"] = "World"
     p2w = tmp("rmw.xlsx")
@@ -192,6 +204,8 @@ def main():
     O = w["Global overview"]
     check("Global: company totals match", O["Z2"].value == n * 0 + O["Z2"].value and O["Z3"].value == 6 and O["Z4"].value == 4, (O["Z2"].value, O["Z3"].value, O["Z4"].value))
     check("Global: 7 sites", O["Z1"].value == 7, O["Z1"].value)
+    divs = {O[f"C{k}"].value: O[f"H{k}"].value for k in range(41, 45)}
+    check("Global By division: plant 1200 counted under Tortilla", divs.get("Tortilla") == 1, divs)
     rk = [O[f"D{k}"].value for k in range(55, 70)]
     check("Global ranking: 1200 is first (only plant with progress)", 1200 in rk and rk[[x for x in rk if x not in (None, "")].index(1200)] == 1200
           and [x for x in rk if x not in (None, "")][0] == 1200, rk)
@@ -204,21 +218,44 @@ def main():
     # ===================================================================== levels: Bronze -> Silver -> Gold -> Platinum
     wb = load_workbook(P)
     t = wb["Action items"]
-    allr = [r for r in range(5, 401) if t[f"A{r}"].value]
+    allr = [r for r in range(5, 701) if t[f"A{r}"].value]
     lev = lambda r: t[f"K{r}"].value
+    check("Action items: note – CI Manager + Plant Director set the items (maturity assessment), Pillar Lead approves",
+          all(x in (t["C3"].value or "") for x in ("CI Manager", "Plant Director", "maturity assessment", "Pillar Lead")), t["C3"].value)
     check("Action items: every row has a Level (Bronze rows hold the checklist)", all(lev(r) in ("Bronze", "Silver", "Gold", "Platinum") for r in allr)
           and all(lev(r) == "Bronze" for r in rows), {lev(r) for r in allr})
+    if APP.MATURITY:                                                      # maturity-assessment items are in the tracker
+        cnt = lambda code, lv_: len([r for r in allr if t[f"A{r}"].value == code and lev(r) == lv_ and t[f"C{r}"].value])
+        ok = all(cnt(c, lv_) >= len(APP.MATURITY[c].get(lv_, [])) for c in APP.MATURITY for lv_ in ("Bronze", "Silver", "Gold", "Platinum"))
+        check("Action items: maturity-assessment items are listed under their level", ok,
+              {c: [cnt(c, lv_) for lv_ in ("Bronze", "Silver", "Gold", "Platinum")] for c in APP.MATURITY})
+        txt = APP.MATURITY["AM"]["Platinum"][0] if APP.MATURITY.get("AM", {}).get("Platinum") else None
+        check("Action items: AM Platinum assessment item has an Item # AM-P1", txt is None or any(t[f"C{r}"].value == txt and t[f"B{r}"].value == "AM-P1" for r in allr))
     for r in rows:                                                      # whole Bronze checklist approved
         t[f"D{r}"], t[f"H{r}"] = "Complete", "Yes"
-    spare = lambda code, lv_: [r for r in allr if t[f"A{r}"].value == code and lev(r) == lv_]
-    for code in ("AM", "PM", "FSQ", "EHS", "LEAD", "E&T", "VO", "IM", "SC"):   # one Silver task per pillar
+    spare = lambda code, lv_: [r for r in allr if t[f"A{r}"].value == code and lev(r) == lv_ and not t[f"C{r}"].value]
+    filled = lambda code, lv_: [r for r in allr if t[f"A{r}"].value == code and lev(r) == lv_ and t[f"C{r}"].value]
+    nsil = 0
+    for code in ("AM", "PM", "FSQ", "EHS", "LEAD", "E&T", "VO", "IM", "SC"):   # Silver: assessment items + one typed task
+        for r in filled(code, "Silver"):
+            t[f"D{r}"], t[f"H{r}"] = "Complete", "Yes"
+            nsil += 1
         r = spare(code, "Silver")[0]
         t[f"C{r}"], t[f"D{r}"], t[f"H{r}"] = f"{code} silver task", "Complete", "Yes" if code != "SC" else "No"
-    for k, st in enumerate(("Complete", "In progress")):                  # AM: Gold done, Platinum started
-        r = spare("AM", "Gold")[k]
+        nsil += 1
+    for r in filled("AM", "Gold"):                                        # AM: Gold done
+        t[f"D{r}"], t[f"H{r}"] = "Complete", "Yes"
+    for k in range(2):
+        r = spare("AM", "Gold")[0]
         t[f"C{r}"], t[f"D{r}"], t[f"H{r}"] = f"AM gold {k}", "Complete", "Yes"
+    plat = filled("AM", "Platinum")                                       # AM Platinum: all but one task approved
+    for r in plat:
+        t[f"D{r}"], t[f"H{r}"] = "Complete", "Yes"
     r = spare("AM", "Platinum")[0]
-    t[f"C{r}"], t[f"D{r}"] = "AM platinum", "In progress"
+    t[f"C{r}"], t[f"D{r}"], t[f"H{r}"] = "AM platinum 1", "Complete", "Yes"
+    r = spare("AM", "Platinum")[0]
+    t[f"C{r}"] = "AM platinum 2"
+    amp = (len(plat) + 1) / (len(plat) + 2)
     wb["Pillar goals"]["E28"] = "Silver goal typed by the CI Manager"
     p4 = tmp("lv.xlsx")
     wb.save(p4)
@@ -229,13 +266,14 @@ def main():
     check("Levels: plant = Bronze (SC Silver not approved yet), working on Silver", PG["Z4"].value == "Bronze" and PG["Z3"].value == "Silver",
           (PG["Z4"].value, PG["Z3"].value))
     check("Levels: AM reached Gold, SC still Bronze", PG["AJ12"].value == "Gold" and PG["AJ20"].value == "Bronze", (PG["AJ12"].value, PG["AJ20"].value))
-    check("Levels: AM value 3.5 (Gold + half of Platinum)", abs(PG["AE12"].value - 3.5) < 1e-9, PG["AE12"].value)
+    check("Levels: AM value = Gold + progress to Platinum", abs(PG["AE12"].value - 3 - amp) < 1e-9, (PG["AE12"].value, 3 + amp))
     check("Levels: typed goal shows as AM's next goal… (AM is past Silver)", "Platinum" in PG["P12"].value, PG["P12"].value)
     M = w["My plant"]
-    check("Levels: My plant counts the Silver tasks (9 items, 8 approved)", M["Z1"].value == 9 and M["Z3"].value == 8, (M["Z1"].value, M["Z3"].value))
+    check("Levels: My plant counts the Silver tasks (all but SC's approved)", M["Z1"].value == nsil and M["Z3"].value == nsil - 1, (M["Z1"].value, M["Z3"].value, nsil))
     R = w["Report"]
     lrow = [R.cell(row=12, column=c).value for c in range(3, 20)]
-    check("Levels: Report pillars = level + progress (AM 3.5, PM 2, SC 1.5)", abs(lrow[7] - 3.5) < 1e-9 and lrow[8] == 2 and abs(lrow[15] - 1.5) < 1e-9, lrow[7:16])
+    sc = len(filled("SC", "Silver"))           # includes the typed task
+    check("Levels: Report pillars = level + progress (AM Gold+, PM 2, SC Bronze+)", abs(lrow[7] - 3 - amp) < 1e-9 and lrow[8] == 2 and abs(lrow[15] - 1 - (sc - 1 + 0.5) / sc) < 1e-9, lrow[7:16])
     wb = load_workbook(RM)
     S = wb["Sites"]
     r = site_row(S, 1200)
@@ -247,11 +285,11 @@ def main():
     w = recalc(p5)
     check("Levels Regional: no errors", not errors(w), errors(w)[:8])
     S = w["Sites"]
-    check("Levels Regional Sites: level Bronze, status toward Silver", S[f"AN{r}"].value == "Bronze" and S[f"Z{r}"].value == "On track", (S[f"AN{r}"].value, S[f"Z{r}"].value))
+    check("Levels Regional Sites: level Bronze, status toward Silver", S[f"AO{r}"].value == "Bronze" and S[f"Z{r}"].value == "On track", (S[f"AO{r}"].value, S[f"Z{r}"].value))
     G = w["My region"]
     check("Levels Regional: level counts (1 Bronze, 6 not yet)", G["Z12"].value == 1 and G["Z11"].value == 6, [G[f"Z{k}"].value for k in range(11, 16)])
     PS = w["Plant scorecard"]
-    check("Levels Plant scorecard: AM badge Gold, 50% to Platinum", PS["AE20"].value == "Gold" and abs(PS["AA20"].value - 0.5) < 1e-9, (PS["AE20"].value, PS["AA20"].value))
+    check("Levels Plant scorecard: AM badge Gold, progress to Platinum", PS["AE20"].value == "Gold" and abs(PS["AA20"].value - amp) < 1e-9, (PS["AE20"].value, PS["AA20"].value))
     check("Levels Plant scorecard: plant level Bronze", PS["Z11"].value == "Bronze", PS["Z11"].value)
     old = list(row)                                                     # an old Bronze-only report (pillars 0..1) still reads right
     old[3], old[7:16] = old[2], [1] * 9
@@ -262,8 +300,8 @@ def main():
     p6 = tmp("rmold.xlsx")
     wb.save(p6)
     w = recalc(p6)
-    check("Old Bronze-only row: Bronze achieved", w["Sites"][f"Z{r}"].value == "Bronze achieved" and w["Sites"][f"AN{r}"].value == "Bronze",
-          (w["Sites"][f"Z{r}"].value, w["Sites"][f"AN{r}"].value))
+    check("Old Bronze-only row: Bronze achieved", w["Sites"][f"Z{r}"].value == "Bronze achieved" and w["Sites"][f"AO{r}"].value == "Bronze",
+          (w["Sites"][f"Z{r}"].value, w["Sites"][f"AO{r}"].value))
 
     print(f"\n{sum(RES)}/{len(RES)} passed")
     sys.exit(0 if all(RES) else 1)

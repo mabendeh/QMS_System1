@@ -45,7 +45,7 @@ COMPANY = "C.H. Guenther & Son"
 HQ = "San Antonio, TX (HQ)"
 PILLARS = [("AM", "Autonomous Maintenance"), ("PM", "Planned Maintenance"), ("FSQ", "Food Safety & Quality"),
            ("EHS", "Environment, Health & Safety"), ("LEAD", "Leadership"), ("E&T", "Education & Training"),
-           ("VO", "Value Optimization"), ("IM", ""), ("SC", "Supply Chain")]
+           ("VO", "Value Optimization"), ("IM", "Initiative Management"), ("SC", "Supply Chain")]
 CONTINENTS = ["North America", "Canada", "Europe"]
 DIVISIONS = ["Dry Mix / Frozen", "Tortilla", "North America Bakery & PDC", "Europe"]
 REGIONS = [("North America", "Region 1", "", "", "", "")]   # continent, region, division, RM name, RM email, area
@@ -986,8 +986,14 @@ PNAV = [("My plant", "🏭  My plant"), ("Action items", "📋  Action items"), 
 SUMMARY_HEAD = ["Plant #", "Location", "Items", "Approved", "Awaiting approval", "In progress", "Overdue", "AM", "PM", "FSQ", "EHS", "LEAD", "E&T", "VO", "IM", "SC", "Updated"]
 
 
-CI_LAST = 400                     # last Action items row in the CI Manager file (levels need more rows)
+CI_LAST = 700                     # last Action items row in the CI Manager file (levels + maturity items need more rows)
+try:                              # action items + goals from the pillar maturity assessments (git-ignored, see extract_maturity.py)
+    from maturity_config import GOALS as MAT_GOALS, MATURITY  # noqa: E402
+except ImportError:
+    MATURITY, MAT_GOALS = {}, {}
 LNAV = PNAV[:2] + [("Pillar goals", "🎯  Pillar goals")] + PNAV[2:]
+LEVEL_NOTE = ("The CI Manager and the Plant Director decide the action items for each level, based on the pillar maturity assessment, "
+              "and verify them with the Pillar Lead, who approves the action items.")
 DEFAULT_GOALS = {"Bronze": "GPS Bronze checklist: every item complete and approved by the Regional Manager"}
 
 
@@ -1074,6 +1080,8 @@ def pillar_goals_page(wb, nav, T, goals=None):
     pill_cf(ws, "F12:F20")
     pct_cf(ws, "H12:O20")
     section(ws, 22, "Goals by level", "type each pillar's goal (definition of done) and target date · add the tasks on Action items with the same Level")
+    put(ws, "C21", "📝  " + LEVEL_NOTE, sz=9, b=True, color="7A5200", fill=AMBER_S)
+    merge(ws, 21, 3, LASTCOL)
     card(ws, 23, 3, G0 + 35, LASTCOL)
     table_head(ws, 23, 3, [("Pillar", 1), ("Level", 1), ("Goal / definition of done", 8), ("Target date", 2), ("Items", 1), ("Approved", 1),
                            ("Awaiting", 1), ("In progress", 1), ("Overdue", 1), ("Progress", 1), ("Status", 4)])
@@ -1088,7 +1096,7 @@ def plant_file(src, dst, info, fill=None, levels=True):
     wb = load_workbook(src)
     last = CI_LAST if levels else bps.LAST
     nc = 11 if levels else 10
-    bps.build_tracker(wb["Tracker"], levels=LEVELS if levels else None, last=last)
+    bps.build_tracker(wb["Tracker"], levels=LEVELS if levels else None, last=last, extra=MATURITY if levels else None)
     wb.remove(wb["Dashboard"])
     wb.remove(wb["Gauge Data"])
     t = wb["Tracker"]
@@ -1111,6 +1119,13 @@ def plant_file(src, dst, info, fill=None, levels=True):
     t["A3"] = "‹ Back to My plant"
     t["A3"].font = F(10, True, BLUE, u="single")
     link(t["A3"], "My plant")
+    if levels:
+        t["C3"] = ("📝  Note: " + LEVEL_NOTE)
+        t["C3"].font = F(10, True, "7A5200")
+        t["C3"].fill = fl(AMBER_S)
+        t["C3"].alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        t.merge_cells(f"C3:{L(nc)}3")
+        t.row_dimensions[3].height = 34
     for r in range(bps.FIRST, last + 1):
         t[f"I{r}"] = f'=IF(C{r}="","",IF(AND(D{r}="Complete",H{r}="Yes"),1,IF(OR(D{r}="Complete",D{r}="In progress"),0.5,0)))'
         for c in range(1, nc + 1):
@@ -1129,7 +1144,8 @@ def plant_file(src, dst, info, fill=None, levels=True):
     fields = [("Plant #", "number"), ("Location", "location"), ("Region", "region"), ("Plant manager", "manager"), ("CI Manager", "ci"),
               ("CI Manager email", "ci_email"), ("Regional Manager", "rm"), ("Regional Manager email", "rm_email"), ("Bronze target date", "target")]
     if levels:
-        fields += [("Silver target date", "target_silver"), ("Gold target date", "target_gold"), ("Platinum target date", "target_platinum")]
+        fields += [("Silver target date", "target_silver"), ("Gold target date", "target_gold"), ("Platinum target date", "target_platinum"),
+                   ("Division", "division")]
     card(pi, 5, 3, 6 + len(fields), 14)
     pi.column_dimensions["C"].width = 24
     for k, (label, key) in enumerate(fields):
@@ -1137,19 +1153,26 @@ def plant_file(src, dst, info, fill=None, levels=True):
         put(pi, f"C{r}", "  " + label, sz=9, b=True, color=MUTED, fill=WHITE)
         put(pi, f"D{r}", info.get(key) or None, fill=INPUT, border=BOX, b=k == 0, fmt="mm/dd/yyyy" if key.startswith("target") else None)
         merge(pi, r, 4, 12)
+        if key == "division":
+            dv = DataValidation(type="list", formula1='"' + ",".join(DIVISIONS) + '"', allow_blank=True)
+            dv.add(f"D{r}")
+            pi.add_data_validation(dv)
+            put(pi, f"M{r}", "◂ pick from the list", sz=8, color=MUTED, fill=WHITE)
     wb.defined_names["PlantNumber"] = DefinedName("PlantNumber", attr_text="'Plant info'!$D$6")
     wb.defined_names["TrackerData"] = DefinedName("TrackerData", attr_text=f"'Action items'!$A$4:${L(nc)}${last}")
     T = lambda col: f"'Action items'!${col}${bps.FIRST}:${col}${last}"
     if levels:
-        pillar_goals_page(wb, nav, T, info.get("goals"))
+        pillar_goals_page(wb, nav, T, {**(info.get("goals") or {}), **MAT_GOALS})   # assessment goals win per pillar
     # my plant
     ws = page(wb, "My plant", nav, rows=60, who=False, brand="CI Manager · plant scorecard")
     P = lambda r: f"'Plant info'!$D${r}"
     put(ws, "A16" if not levels else "A17", f'=IF({P(6)}="","",{P(6)}&" · "&{P(7)})', sz=10, b=True, color="FFFFFF", fill=NAVY2)
     put(ws, "A17" if not levels else "A18", f'=IF({P(8)}="","",{P(8)})', sz=9, color=SIDE_TXT, fill=NAVY2)
+    if levels:
+        put(ws, "A19", f'=IF({P(18)}="","",{P(18)})', sz=9, color=SIDE_TXT, fill=NAVY2)
     PG = "'Pillar goals'!"
     title(ws, f'="🏭  "&IF({P(6)}="","New plant – fill in Plant info",{P(6)}&" · "&{P(7)})',
-          f'={P(8)}&"  ·  Plant manager: "&{P(9)}&"  ·  "&TEXT(TODAY(),"mmmm d, yyyy")'
+          f'={P(8)}&' + (f'IF({P(18)}="","","  ·  "&{P(18)})&' if levels else "") + f'"  ·  Plant manager: "&{P(9)}&"  ·  "&TEXT(TODAY(),"mmmm d, yyyy")'
           + (f'&"  ·  Level: "&{PG}$Z$4' if levels else ""))
     put(ws, "C4", ("Plant level = lowest pillar level · counts below are for the level the plant is working on · " if levels else "")
         + "Complete counts only after Regional Manager approval · Score = (approved + 0.5 × (in progress + awaiting)) ÷ items", sz=9, color=MUTED)
@@ -1184,11 +1207,12 @@ def plant_file(src, dst, info, fill=None, levels=True):
     rp.row_dimensions[11].height = 28
     rp.column_dimensions["D"].width = 18
     pf = (lambda c: f'TEXT({c},"0.00")') if levels else (lambda c: f'TEXT({c},"0%")')
-    head = (f'"Plant "&C12&" · "&D12&" – level "&{PG}$Z$4&", working on "&{PG}$Z$3&": "' if levels else '"Plant "&C12&" · "&D12&": "')
+    head = (f'"Plant "&C12&" · "&D12&IF({P(18)}="",""," ("&{P(18)}&")")&" – level "&{PG}$Z$4&", working on "&{PG}$Z$3&": "' if levels else '"Plant "&C12&" · "&D12&": "')
     body = (head + '&E12&" items, "&F12&" approved, "&G12&" awaiting approval, "&H12&" in progress, "&I12&" overdue. Pillars'
             + "".join(f' {code} "&{pf(L(10 + k) + "12")}&"' for k, (code, _) in enumerate(PILLARS)) + '"')
     if levels:
         put(rp, "C16", f'="Level reached: "&{PG}$Z$4&"   ·   working on: "&IF({PG}$Z$1=4,"done",{PG}$Z$3)', sz=11, b=True, color=BRAND)
+        put(rp, "C17", f'="Division: "&IF({P(18)}="","not set – pick it in Plant info",{P(18)})&"   (Regional Manager: set it once on Sites › Division)"', sz=10, color=MUTED)
     put(rp, "C14", f'=HYPERLINK("mailto:"&{P(13)}&"?subject="&_xlfn.ENCODEURL("GPS Scorecard "&C12)&"&body="&_xlfn.ENCODEURL({body}),"✉  Email it to your Regional Manager")',
         sz=11, b=True, color="FFFFFF", fill=NAVY)
     merge(rp, 14, 3, 8)

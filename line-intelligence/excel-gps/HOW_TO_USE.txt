@@ -14,14 +14,24 @@ LEVELS
       3.00 = Gold reached                      4.00 = Platinum reached
 
 1) CI Manager  -  "CI Manager/CI_Manager_Scorecard_<plant#>_<city>.xlsx"  (one per plant; TEMPLATE for a new plant)
-   - Action items : every task has a Level (column K). The Bronze checklist is filled in; each pillar has
-                    empty rows for Bronze, Silver, Gold and Platinum tasks - type the task in column C.
+   - Action items : every task has a Level (column K). Filled in already:
+                      * the original Bronze checklist, and
+                      * the pillar maturity assessment items for every level (AM, VO, IM, E&T) - one item per
+                        dimension step, e.g. "Safety · L3: ..." = reach score 3 on the Safety dimension.
+                        Item # AM-S1 = AM Silver item 1, AM-G1 = Gold, AM-P1 = Platinum.
+                    PM, FSQ, EHS, LEAD and SC keep their Bronze checklist until their assessment mapping is added.
+                    Each pillar also has empty rows for every level - type extra tasks in column C.
                     Update Status, Owner, Target date, Notes/Evidence. Status = Complete when done.
    - Pillar goals : NEW. Level ladder (9 pillars x 4 levels, % done, level reached) and a table where you
                     type each pillar's goal (definition of done) and target date for every level.
+                    For AM, VO, IM and E&T the goal comes from the maturity assessment (minimum score per
+                    dimension + total / average score).
    - My plant     : plant level, progress to the next level, KPI tiles, and 9 pillar gauges
                     (badge = level reached, gauge = progress to that pillar's next level).
-   - Plant info   : plant #, location, region, e-mails, and a target date for each of the 4 levels.
+   - Plant info   : plant #, location, region, e-mails, a target date for each of the 4 levels, and the
+                    plant's Division (dropdown: Dry Mix / Frozen, Tortilla, North America Bakery & PDC, Europe).
+   Who sets the tasks: the CI Manager and the Plant Director decide the action items for each level, based on
+   the pillar maturity assessment, and verify them with the Pillar Lead, who approves them.
    - Report       : the yellow summary row. Copy it, or click "Email it to your Regional Manager".
    An item only counts as complete once "Regional Manager approved" = Yes.
 
@@ -29,12 +39,14 @@ LEVELS
    - Approvals    : plants with completed items waiting for you. Open the plant's CI file, check evidence,
                     set "Regional Manager approved" = Yes. The CI Manager sends you the new row.
    - Sites        : click the plant's Plant # cell > Paste Special > Values (paste the CI Manager's row).
-                    "Level reached" (column AN) is worked out from the pillar numbers.
+                    Division (column AN): pick the plant's division once (blank = its region's division).
+                    "Level reached" (column AO) is worked out from the pillar numbers.
    - My region    : region gauge + "Level reached" card (how many plants at each level).
    - Plant scorecard : plant level, progress to the next level, pillar badges and gauges.
    - Level goals  : NEW. The standard goal of every pillar at every level - share it with your CI Managers.
    - Map, Present, My regions, Users & logins, Settings : as before.
-   - Report to Global : copy these rows and send them to the Global CI Director.
+   - Report to Global : copy these rows and send them to the Global CI Director
+                    (the Latitude / Longitude / Division block goes on Global Sites > Latitude, same row).
 
 3) Global CI Director  -  "Global CI Director/Global_CI_Director_Scorecard.xlsx"
    - Sites        : paste the "Report to Global" rows from each Regional file (Paste Special > Values).
@@ -49,7 +61,7 @@ Score = (approved + half of (awaiting approval + in progress)) / items of the le
 
 Old Bronze-only rows still read correctly (all pillars 1.00 = Bronze achieved).
 
-Map locations: Sites > Latitude / Longitude (columns AL-AM). In Google Maps right-click the plant and
+Map locations: Sites > Latitude / Longitude (columns AL-AM), then Division (AN). In Google Maps right-click the plant and
 click the two numbers to copy them.
 
 Tip: put each file in a SharePoint/Teams folder that only that role can edit

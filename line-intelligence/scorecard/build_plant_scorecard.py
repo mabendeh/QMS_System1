@@ -33,20 +33,20 @@ GROUP_TOP = Border(left=thin, right=thin, top=Side(style="medium", color=BROWN),
 F = lambda b=False, color=None, sz=10, i=False: Font(name="Arial", size=sz, bold=b, color=color, italic=i)
 
 
-def build_tracker(ws, levels=None, last=LAST):
+def build_tracker(ws, levels=None, last=LAST, extra=None):
     """levels: e.g. ['Bronze','Silver','Gold','Platinum'] adds column K 'Level' (existing items = first level) and
     SPARE_ROWS empty rows per pillar for every level. last: last tracker row."""
-    LAST_ = last
+    LAST_ = last   # extra: {pillar: {level: [action item text]}} from the maturity assessments
     ncol = 11 if levels else 10
     # read the existing items (rows 5..200, columns A..G) before clearing
     items = {p: [] for p in PILLARS}
-    extra = []
+    orphans = []
     for r in range(FIRST, LAST + 1):
         p, num, text, status, owner, target, notes = (ws.cell(row=r, column=c).value for c in range(1, 8))
         if text in (None, ""):
             continue
         rec = (num, text, status, owner, target, notes)
-        (items[p] if p in items else extra).append((p, rec))
+        (items[p] if p in items else orphans).append((p, rec))
     for p in PILLARS:
         items[p] = [rec for _, rec in items[p]]
     # clear rows and old rules
@@ -81,13 +81,20 @@ def build_tracker(ws, levels=None, last=LAST):
         recs = items[p]
         for k, (num, text, status, owner, target, notes) in enumerate(recs):
             rows.append((p, num or f"{p}-{k + 1}", text, status, owner, target, notes, k == 0, None, lv0))
+        ex = (extra or {}).get(p, {})
+        mb = ex.get(lv0, []) if levels else []
+        for j, text in enumerate(mb):                       # maturity-assessment items for the first level
+            rows.append((p, f"{p}-{len(recs) + j + 1}", text, "Not started", None, None, None, len(recs) == 0 and j == 0, None, lv0))
         for s in range(SPARE_ROWS):
-            n = len(recs) + s + 1
-            rows.append((p, None, None, None, None, None, None, len(recs) == 0 and s == 0, str(n), lv0))
+            n = len(recs) + len(mb) + s + 1
+            rows.append((p, None, None, None, None, None, None, len(recs) + len(mb) == 0 and s == 0, str(n), lv0))
         for lv in (levels or [])[1:]:
+            ml = ex.get(lv, [])
+            for j, text in enumerate(ml):
+                rows.append((p, f"{p}-{lv[0]}{j + 1}", text, "Not started", None, None, None, False, None, lv))
             for s in range(SPARE_ROWS):
-                rows.append((p, None, None, None, None, None, None, False, f"{lv[0]}{s + 1}", lv))
-    for p, rec in extra:  # items with an unknown pillar code are kept at the end
+                rows.append((p, None, None, None, None, None, None, False, f"{lv[0]}{len(ml) + s + 1}", lv))
+    for p, rec in orphans:  # items with an unknown pillar code are kept at the end
         rows.append((p, *rec, False, None, lv0))
     assert FIRST + len(rows) - 1 <= LAST_, "not enough rows"
 
@@ -153,7 +160,7 @@ def build_tracker(ws, levels=None, last=LAST):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "D5"          # same as the source: Pillar, Item # and Action item stay visible
     ws.auto_filter.ref = f"A4:{'K' if levels else 'J'}{LAST_}"
-    return len(rows), sum(len(v) for v in items.values()) + len(extra)
+    return len(rows), sum(len(v) for v in items.values()) + len(orphans)
 
 
 def build_dashboard(ws):

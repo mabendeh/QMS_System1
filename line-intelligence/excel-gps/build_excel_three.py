@@ -60,31 +60,37 @@ def sites_sheet(wb, nav, kind, plants, nr, badge=None, brand=None):
         on = f'$C{r}=""'
         act = f'AND($C{r}<>"",$X{r}<>"No")'
         put(ws, f"Y{r}", f'=IF({on},"",{score_f(r)})', h="center", fmt="0%", border=UNDER, fill=WHITE)
-        lvn = f"$AN{r}&\" achieved\""
-        put(ws, f"Z{r}", f'=IF({on},"",IF($AO{r}=4,"Platinum achieved",IF(N($E{r})=0,IF($AO{r}>=1,{lvn},"No data"),IF(N($F{r})=N($E{r}),IF($AO{r}>=1,{lvn},"On track"),'
+        lvn = f"$AO{r}&\" achieved\""
+        put(ws, f"Z{r}", f'=IF({on},"",IF($AP{r}=4,"Platinum achieved",IF(N($E{r})=0,IF($AP{r}>=1,{lvn},"No data"),IF(N($F{r})=N($E{r}),IF($AP{r}>=1,{lvn},"On track"),'
                          f'IF(Y{r}>=0.67,"On track",IF(Y{r}>=0.34,"Progressing","At risk"))))))', h="center", b=True, border=UNDER, fill=WHITE)
-        ws[f"AO{r}"] = f'=IF({on},"",IF(COUNT($J{r}:$R{r})=0,0,INT(MIN($J{r}:$R{r})+0.000001)))'
-        put(ws, f"AN{r}", f'=IF({on},"",{A.LEVEL_F(f"$AO{r}")})', h="center", b=True, border=UNDER, fill=WHITE)
+        ws[f"AP{r}"] = f'=IF({on},"",IF(COUNT($J{r}:$R{r})=0,0,INT(MIN($J{r}:$R{r})+0.000001)))'
+        put(ws, f"AO{r}", f'=IF({on},"",{A.LEVEL_F(f"$AP{r}")})', h="center", b=True, border=UNDER, fill=WHITE)
         look = lambda col: f'IFERROR(INDEX({Rg(col)},MATCH($T{r},{Rg("D")},0))&"","")'
         ws[f"AA{r}"] = f"=IF({on},\"\",{look('C')})"
-        ws[f"AB{r}"] = f"=IF({on},\"\",{look('E')})"
+        ws[f"AB{r}"] = f"=IF({on},\"\",IF($AN{r}<>\"\",$AN{r},{look('E')}))"      # plant's own division, else its region's
         ws[f"AC{r}"] = f"=IF({on},\"\",{look('F')})"
         ws[f"AD{r}"] = f"=N(AD{r - 1})+IF(AND({act},$T{r}=RegionSel),1,0)"
         ws[f"AE{r}"] = f"=N(AE{r - 1})+IF(AND({act},$AA{r}=ContSel),1,0)"
         ws[f"AH{r}"] = f'=IF(AND({act},OR(DivSel="All",$AB{r}=DivSel)),1,0)'
-        ws[f"AF{r}"] = f"=IF(AH{r}=1,AO{r}+MIN(Y{r},0.99)+(1000-ROW())/10000000,-1)"      # rank: level, then progress to the next
-        ws[f"AG{r}"] = f"=IF(AH{r}=1,AO{r}+MIN(Y{r},0.99)-(1000-ROW())/10000000,99)"
+        ws[f"AF{r}"] = f"=IF(AH{r}=1,AP{r}+MIN(Y{r},0.99)+(1000-ROW())/10000000,-1)"      # rank: level, then progress to the next
+        ws[f"AG{r}"] = f"=IF(AH{r}=1,AP{r}+MIN(Y{r},0.99)-(1000-ROW())/10000000,99)"
         ws[f"AI{r}"] = f"=N(AI{r - 1})+IF(AND({act},N($G{r})>0),1,0)"
         ws[f"AJ{r}"] = f"=IF({on},\"\",{look('G')})"
         ws[f"AK{r}"] = f"=N(AK{r - 1})+IF({act},1,0)"
         for col, j in (("AL", 3), ("AM", 4)):
             put(ws, f"{col}{r}", p[j] if p and len(p) > j else None, fill=INPUT, border=UNDER, h="center", fmt="0.0000")
-    for col, h in (("AL", "Latitude"), ("AM", "Longitude"), ("AN", "Level reached")):
+        put(ws, f"AN{r}", d.get("division"), fill=INPUT, border=UNDER)
+    for col, h in (("AL", "Latitude"), ("AM", "Longitude"), ("AN", "Division"), ("AO", "Level reached")):
         put(ws, f"{col}5", h.upper(), sz=8, b=True, color=MUTED, fill=WHITE, border=UNDER, wrap=True, v="bottom")
         ws.column_dimensions[col].width = 11
-    ws.column_dimensions["AN"].width = 15
-    ws.column_dimensions["AO"].hidden = True
-    pill_cf(ws, f"AN{S0}:AN{S1}")
+    ws.column_dimensions["AO"].width = 15
+    ws.column_dimensions["AN"].width = 24
+    ws.column_dimensions["AP"].hidden = True
+    dv = DataValidation(type="list", formula1=f"='Continents & regions'!$W$6:$W${5 + NL}", allow_blank=True)
+    dv.add(f"AN{S0}:AN{S1}")
+    ws.add_data_validation(dv)
+    put(ws, "AN4", "DIVISION – pick from the list (blank = the region's division)", sz=8, color=MUTED)
+    pill_cf(ws, f"AO{S0}:AO{S1}")
     put(ws, "J4", "PILLARS = level reached + progress to the next (1.45 = Bronze, 45% of Silver · 4.00 = Platinum)", sz=8, color=MUTED)
     put(ws, "AL4", "MAP LOCATION – Google Maps: right-click the plant, click the numbers to copy (latitude, longitude)", sz=8, color=MUTED)
     pill_cf(ws, f"Z{S0}:Z{S1}")
@@ -218,7 +224,7 @@ def settings_sheet(wb, nav, extra=(), badge=None, brand=None):
 
 def level_goals_sheet(wb, nav, goals=None, badge=None, brand=None):
     """Company standard: the goal of every pillar at every level (Bronze → Platinum). CI Managers copy them to their Pillar goals page."""
-    goals = goals or {}
+    goals = {**(goals or {}), **A.MAT_GOALS}                  # maturity-assessment goals win per pillar
     ws = A.page(wb, "Level goals", nav, rows=20, who=False, badge=badge, brand=brand)
     title(ws, "🎯  Level goals", "The standard goal (definition of done) for every pillar at every level. Share it with the CI Managers – "
                                "they use the same goals on their Pillar goals page and add the tasks with the matching Level on Action items.")
@@ -287,10 +293,10 @@ def region_page(wb, G, nav, name, nr, badge=None, brand=None):
     sm = lambda c: f"SUMIFS({SX(c)},{crit})"
     for k, f_ in enumerate((f"=COUNTIFS({crit})", f"={sm('E')}", f"={sm('F')}", f"={sm('G')}", f"={sm('H')}", f"={sm('I')}",
                             "=IF(Z2=0,0,(Z3+0.5*(Z4+Z5))/Z2)", f'=IF(Z1=0,"No plants",{status("Z2", "Z3", "Z7", "No data")})',
-                            f'=COUNTIFS({crit},{SX("AO")},">=1")')):
+                            f'=COUNTIFS({crit},{SX("AP")},">=1")')):
         ws[f"Z{k + 1}"] = f_
     for j in range(5):
-        ws[f"Z{11 + j}"] = f'=COUNTIFS({crit},{SX("AO")},{j})'
+        ws[f"Z{11 + j}"] = f'=COUNTIFS({crit},{SX("AP")},{j})'
     ws.column_dimensions["Z"].hidden = True
     S = f"'{name}'!"
     levels_card(ws, 8, 21, 17)
@@ -307,7 +313,7 @@ def region_page(wb, G, nav, name, nr, badge=None, brand=None):
         r = 25 + (k // 5) * 14
         rr = 20 + k
         idx = f"MATCH({k + 1},{SX('AD')},0)"
-        for j, col in enumerate(["C", "D", "Y", "Z", "E", "F", "AN"]):
+        for j, col in enumerate(["C", "D", "Y", "Z", "E", "F", "AO"]):
             ws[f"{L(27 + j)}{rr}"] = f'=IFERROR(INDEX({SX(col)},{idx}),"")'
         gauge_card(G, ws, r, c, 4, 13, f"{S}$AC${rr}", f"{S}$AD${rr}", f'=IF(AA{rr}="","",AA{rr}&" · "&AB{rr})',
                    f'=IF(AA{rr}="","",AD{rr}&" · "&N(AF{rr})&"/"&N(AE{rr}))', blank_f=f'{S}$AA${rr}=""', pill=f"=AG{rr}")
@@ -323,7 +329,7 @@ def region_page(wb, G, nav, name, nr, badge=None, brand=None):
         idx = f"MATCH({k + 1},{SX('AD')},0)"
         g = lambda c: f'=IFERROR(INDEX({SX(c)},{idx}),"")'
         table_row(ws, r, 3, [(g("C"), 1, "b"), (g("D"), 3, "txt"), (g("U"), 3, "txt"), (g("E"), 1, "num"), (g("F"), 2, "num"), (g("G"), 2, "num"),
-                             (g("H"), 2, "num"), (g("I"), 2, "num"), (g("Y"), 2, "pct"), (g("AN"), 2, "pill"), (g("Z"), 2, "pill")])
+                             (g("H"), 2, "num"), (g("I"), 2, "num"), (g("Y"), 2, "pct"), (g("AO"), 2, "pill"), (g("Z"), 2, "pill")])
     pill_cf(ws, f"U{top + 2}:W{top + 16}")
     pct_cf(ws, f"S{top + 2}:S{top + 16}")
     r = top + 17
@@ -345,7 +351,7 @@ def plant_page(wb, G, nav, nr, badge=None, brand=None):
     ws["Z7"] = f'=IF(PlantSel="","No data",{status("Z1", "Z2", "Z6", "No data")})'
     ws["Z8"] = f'=IFERROR(IF(INDEX({SX("W")},MATCH(PlantSel,{SX("C")},0))="","",INDEX({SX("W")},MATCH(PlantSel,{SX("C")},0))-TODAY()),"")'
     ws["Z7"] = f'=IF(PlantSel="","No data",{look("Z")})'
-    ws["Z9"] = f"=IFERROR(N(INDEX({SX('AO')},MATCH(PlantSel,{SX('C')},0))),0)"
+    ws["Z9"] = f"=IFERROR(N(INDEX({SX('AP')},MATCH(PlantSel,{SX('C')},0))),0)"
     ws["Z10"] = '=CHOOSE(MIN(Z9+1,4),"Bronze","Silver","Gold","Platinum")'
     ws["Z11"] = "=" + A.LEVEL_F("Z9")
     for k, code in enumerate(CODES):
@@ -424,11 +430,11 @@ def global_overview(wb, G, nav, nr, brand):
     inc = f'{SX("AH")},1'
     for k, f_ in enumerate((f"=SUMPRODUCT(({SX('AH')}=1)*1)", f"=SUMIFS({SX('E')},{inc})", f"=SUMIFS({SX('F')},{inc})", f"=SUMIFS({SX('G')},{inc})",
                             f"=SUMIFS({SX('H')},{inc})", f"=SUMIFS({SX('I')},{inc})", "=IF(Z2=0,0,(Z3+0.5*(Z4+Z5))/Z2)",
-                            f'=IF(Z1=0,"No plants",{status("Z2", "Z3", "Z7", "No data")})', f'=COUNTIFS({inc},{SX("AO")},">=1")',
+                            f'=IF(Z1=0,"No plants",{status("Z2", "Z3", "Z7", "No data")})', f'=COUNTIFS({inc},{SX("AP")},">=1")',
                             f'=SUMPRODUCT(({SX("AH")}=1)*({SX("E")}>0))')):
         ws[f"Z{k + 1}"] = f_
     for j in range(5):
-        ws[f"Z{11 + j}"] = f'=COUNTIFS({inc},{SX("AO")},{j})'
+        ws[f"Z{11 + j}"] = f'=COUNTIFS({inc},{SX("AP")},{j})'
     ws.column_dimensions["Z"].hidden = True
     S = "'Global overview'!"
     gauge_card(G, ws, 8, 3, 6, 15, f"{S}$Z$7", f"{S}$Z$8", "Company readiness", '=Z3&" of "&Z2&" items approved"', size=7.2, pct=26)
@@ -481,7 +487,7 @@ def global_overview(wb, G, nav, nr, brand):
         g = lambda c: f'=IFERROR(IF({ok},"",INDEX({SX(c)},{m})),"")'
         table_row(ws, r, 3, [(f'=IFERROR(IF({ok},"",{k + 1}),"")', 1, "num"), (g("C"), 1, "b"), (g("D"), 3, "txt"), (g("T"), 2, "txt"), (g("AB"), 3, "txt"),
                              (g("E"), 1, "num"), (g("F"), 1, "num"), (g("G"), 1, "num"), (g("I"), 1, "num"), (g("Y"), 1, "pct"), (g("Y"), 2, "pct"),
-                             (g("AN"), 2, "pill"), (g("Z"), 3, "pill")])
+                             (g("AO"), 2, "pill"), (g("Z"), 3, "pill")])
         ws[f"R{r}"].font = F(1, False, WHITE)
     pill_cf(ws, f"T{top + 2}:X{top + 1 + NS}")
     pct_cf(ws, f"Q{top + 2}:Q{top + 1 + NS}")
@@ -567,7 +573,7 @@ def present_page(wb, G, nav, kind, brand, badge=None):
             put(ws, f"{L(c0)}{r}", f'=IFERROR(IF({bad},"",INDEX({SX("C")},{idx})&"  "&INDEX({SX("D")},{idx})),"")', sz=11, color="FFFFFF", fill=NAVY2)
             merge(ws, r, c0, c0 + 5)
             put(ws, f"{L(c0 + 6)}{r}", f'=IFERROR(IF({bad},"",INDEX({SX("Y")},{idx})),"")', sz=12, b=True, color="FFFFFF", fill=NAVY2, fmt="0%", h="right")
-            put(ws, f"{L(c0 + 7)}{r}", f'=IFERROR(IF({bad},"",INDEX({SX("AN")},{idx})),"")', sz=9, b=True, fill=NAVY2, h="center")
+            put(ws, f"{L(c0 + 7)}{r}", f'=IFERROR(IF({bad},"",INDEX({SX("AO")},{idx})),"")', sz=9, b=True, fill=NAVY2, h="center")
             merge(ws, r, c0 + 7, c0 + 8)
             ws.row_dimensions[r].height = 24
         pill_cf(ws, f"{L(c0 + 7)}25:{L(c0 + 7)}29")
@@ -586,12 +592,13 @@ def report_global_page(wb, nav, badge, brand):
         for j, col in enumerate(SUM_COLS + ["T"]):
             put(ws, f"{L(3 + j)}{r}", f'=IF(Sites!$C{r}="","",IF(Sites!{col}{r}="","",Sites!{col}{r}))', fill=INPUT, border=UNDER, h="center",
                 fmt="0.00" if 7 <= j <= 15 else ("mm/dd/yyyy" if j == 16 else None))
-        for col, src_ in (("W", "AL"), ("X", "AM")):
-            put(ws, f"{col}{r}", f'=IF(OR(Sites!$C{r}="",Sites!{src_}{r}=""),"",Sites!{src_}{r})', fill=INPUT, border=UNDER, h="center", fmt="0.0000")
-    for col, h in (("W", "Latitude"), ("X", "Longitude")):
+        for col, src_ in (("W", "AL"), ("X", "AM"), ("Y", "AB")):
+            put(ws, f"{col}{r}", f'=IF(OR(Sites!$C{r}="",Sites!{src_}{r}=""),"",Sites!{src_}{r})', fill=INPUT, border=UNDER, h="center",
+                fmt="0.0000" if col != "Y" else None)
+    for col, h in (("W", "Latitude"), ("X", "Longitude"), ("Y", "Division")):
         put(ws, f"{col}5", h.upper(), sz=8, b=True, color=MUTED, fill=WHITE, border=UNDER, wrap=True, v="bottom")
-    put(ws, "W4", "MAP LOCATION – paste on Global Sites › Latitude (same row)", sz=8, color=MUTED)
-    for k, w in enumerate([9, 18] + [8] * 5 + [6] * 9 + [11, 14, 3, 11, 11]):
+    put(ws, "W4", "LOCATION + DIVISION – paste on Global Sites › Latitude (same row)", sz=8, color=MUTED)
+    for k, w in enumerate([9, 18] + [8] * 5 + [6] * 9 + [11, 14, 3, 11, 11, 24]):
         ws.column_dimensions[L(3 + k)].width = w
     ws.freeze_panes = "D6"
 
