@@ -2,6 +2,7 @@
 
     python3 -I build_app.py <GPS_Bronze_Level_Tracker.xlsx> <world_paths.json> [out.html]          # demo build
     python3 -I build_app.py --live <GPS_Bronze_Level_Tracker.xlsx> <world_paths.json> [out.html]   # live build
+    add --server for the website pages: ../gps-web/public/index.html (with --live) or demo.html
 
 Live build: no demo progress, no demo logins, no example plants. The real plants start in "Region 1"
 (North America, rename/split in the app) and the first person to open it creates the Director login.
@@ -104,9 +105,11 @@ def live_seed(src):
     return s
 
 
-def main(src, world, out, live=False):
+def main(src, world, out, live=False, server=False):
     html = open(os.path.join(HERE, "src", "app.html"), encoding="utf-8").read()
     s = live_seed(src) if live else full_demo_seed(src)
+    if server:
+        s["server"] = True          # website build: data and logins live on the company server (../gps-web/server.js)
     assert len(s["template"]) == 32, len(s["template"])
     paths = json.load(open(world))
     html = html.replace("/*__SEED__*/null", json.dumps(s, ensure_ascii=False).replace("</", "<\\/"))
@@ -119,7 +122,10 @@ def main(src, world, out, live=False):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    live = "--live" in args
-    args = [a for a in args if a != "--live"]
-    default = os.path.join(HERE, "dist", "GPS_Scorecard.html" if live else "GPS_Scorecard_App.html")
-    main(args[0], args[1], args[2] if len(args) > 2 else default, live)
+    live, server = "--live" in args, "--server" in args
+    args = [a for a in args if a not in ("--live", "--server")]
+    if server:
+        default = os.path.join(HERE, "..", "gps-web", "public", "index.html" if live else "demo.html")
+    else:
+        default = os.path.join(HERE, "dist", "GPS_Scorecard.html" if live else "GPS_Scorecard_App.html")
+    main(args[0], args[1], args[2] if len(args) > 2 else default, live, server)

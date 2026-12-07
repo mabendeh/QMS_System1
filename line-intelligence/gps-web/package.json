@@ -1,0 +1,13 @@
+{
+  "name": "gps-scorecard-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GPS Bronze Level Scorecard - company web server (no dependencies)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "GPS_DEMO=1 PORT=8081 node server.js",
+    "test": "node test_web.js demo && node test_web.js live"
+  },
+  "engines": { "node": ">=18" }
+}

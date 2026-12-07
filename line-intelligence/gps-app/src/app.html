@@ -212,6 +212,7 @@ td.site{white-space:nowrap}
 const SEED = /*__SEED__*/null;
 const WORLD = /*__WORLD__*/[];
 const LIVE = !!(SEED && SEED.live);
+const SERVER = !!(SEED && SEED.server);   /* website build: data + logins live on the company server (server.js) */
 const STORE_KEY = LIVE ? "gps_scorecard_live_v1" : "gps_scorecard_app_v2";   // v2 = full demo company (48 plants)
 const DEFAULT_DIVISIONS = ["Dry Mix / Frozen", "Tortilla", "North America Bakery & PDC", "Europe"];
 const divisions = () => DB.divisions || [];
@@ -260,7 +261,60 @@ const hashPw = (pw, salt) => sha256(utf8(salt + "::" + pw));
 
 /* ---------------------------------------------------------------- data store */
 let DB = null;
-function save() { try { recordHistory(); } catch (e) {} try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) { toast("Could not save – browser storage blocked"); } }
+function save() { try { recordHistory(); } catch (e) {} if (SERVER) return serverSave();
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(DB)); } catch (e) { toast("Could not save – browser storage blocked"); } }
+
+/* ---------------------------------------------------------------- website mode: shared server store */
+let SNAP = null, VER = 0, SAVING = Promise.resolve(), PENDING_AUDIT = [], PENDING_RETRY = false, SENT_FROM = null;
+const clone = o => JSON.parse(JSON.stringify(o));
+const COLS = ["items", "sites", "regions", "continents", "users"], DOCS = ["settings", "divisions", "pillars", "template", "company"];
+async function api(method, url, body) {
+  let r;
+  try { r = await fetch(url, {method, credentials: "same-origin", headers: body ? {"Content-Type": "application/json"} : {}, body: body ? JSON.stringify(body) : undefined}); }
+  catch (e) { return {ok: false, status: 0, offline: true, error: "Can't reach the server – check the connection"}; }
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (r.status === 401 && ME) { ME = null; toast("Signed out – please sign in again"); showLogin(); }
+  return Object.assign({ok: r.ok, status: r.status}, j || {});
+}
+function makePatch() {          /* only the records that changed since the last sync */
+  const p = {cols: {}, doc: {}, history: [], audit: PENDING_AUDIT.splice(0)};
+  COLS.forEach(c => { const was = new Map((SNAP[c] || []).map(x => [x.id, JSON.stringify(x)])), now = DB[c] || [];
+    const up = now.filter(x => was.get(x.id) !== JSON.stringify(x)), ids = new Set(now.map(x => x.id)), del = [...was.keys()].filter(id => !ids.has(id));
+    if (up.length || del.length) p.cols[c] = {up, del}; });
+  DOCS.forEach(k => { if (JSON.stringify(SNAP[k]) !== JSON.stringify(DB[k])) p.doc[k] = DB[k]; });
+  const h = new Map((SNAP.history || []).map(x => [x.date, JSON.stringify(x)]));
+  p.history = (DB.history || []).filter(x => h.get(x.date) !== JSON.stringify(x));
+  return Object.keys(p.cols).length || Object.keys(p.doc).length || p.history.length || p.audit.length ? p : null;
+}
+function serverSave() {
+  if (!SNAP || !ME) return;
+  const p = makePatch(); if (!p) return;
+  const before = SNAP; SNAP = clone(DB);
+  SAVING = SAVING.then(() => api("PUT", "/api/patch", {patch: p})).then(r => {
+    if (r.offline) { SNAP = before; PENDING_AUDIT.unshift(...p.audit); PENDING_RETRY = true; return toast("Offline – your change will be sent when the server is back"); }
+    if (!r.ok) { toast(r.error || "Not saved – check the connection"); setTimeout(() => refreshFromServer(true)); return; }   /* not awaited: refresh waits for SAVING */
+    VER = r.version; if (r.rejected) { toast(`${r.rejected} change(s) not allowed for your login – view refreshed`); setTimeout(() => refreshFromServer(true)); }
+  }).catch(() => toast("Not saved – check the connection"));
+}
+function applyState(st) {
+  DB = st.data; migrate(); SNAP = clone(DB); VER = st.version || 0;
+  ME = st.me ? DB.users.find(u => u.id === st.me) || null : null;
+}
+function publicStub(pub) {      /* what the sign-in page needs before anyone is signed in */
+  DB = {company: pub.company || "GPS Scorecard", settings: {demo: !!pub.demo}, users: pub.needsSetup ? [] : [{role: "global", active: true}],
+        divisions: [], pillars: [], template: [], continents: [], regions: [], sites: [], items: [], audit: [], history: []};
+  SNAP = null; ME = null;
+}
+async function refreshFromServer(force) {
+  if (!ME) return;
+  await SAVING;
+  if (PENDING_RETRY) { PENDING_RETRY = false; serverSave(); await SAVING; if (PENDING_RETRY) return; }
+  const st = await api("GET", "/api/state" + (force ? "" : "?since=" + VER));
+  if (!st.ok || st.unchanged || !st.data) return;
+  const keep = VIEW; applyState(st); if (!ME) return showLogin(); VIEW = keep; render();
+}
+function showLogin() { closeModal(); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); $("#lg-pass").value = ""; renderDemoAccounts(); }
+setInterval(() => { if (SERVER && ME && !document.hidden && !$("#modal-root").children.length && $("#present").classList.contains("hidden")) refreshFromServer(false); }, 15000);
 function load() {
   try { const raw = localStorage.getItem(STORE_KEY); if (raw) { DB = JSON.parse(raw); migrate(); return; } } catch (e) {}
   DB = freshData(!LIVE); save();
@@ -334,7 +388,7 @@ const regionLabel = r => r ? `${r.name}${continent(r.continentId) ? " · " + con
 const regionOptions = (sel, list = DB.regions) => (DB.continents || []).map(c => { const rs = list.filter(r => r.continentId === c.id);
   return rs.length ? `<optgroup label="${esc(c.name)}">${rs.map(r => `<option value="${r.id}" ${r.id === sel ? "selected" : ""}>${esc(r.name)}</option>`).join("")}</optgroup>` : ""; }).join("") +
   list.filter(r => !continent(r.continentId)).map(r => `<option value="${r.id}" ${r.id === sel ? "selected" : ""}>${esc(r.name)}</option>`).join("");
-function log(what) { DB.audit.unshift({at: nowStamp(), who: ME ? ME.name : "system", what}); DB.audit = DB.audit.slice(0, 500); }
+function log(what) { DB.audit.unshift({at: nowStamp(), who: ME ? ME.name : "system", what}); DB.audit = DB.audit.slice(0, 500); if (SERVER) PENDING_AUDIT.push(what); }
 
 /* ---------------------------------------------------------------- scoring */
 function itemPoints(it) {
@@ -1036,6 +1090,7 @@ function doSetup() {
   if (pw.length < 8) return err("Password: at least 8 characters."); if (pw !== $("#su-pass2").value) return err("Passwords do not match.");
   if (g("#su-company")) DB.company = g("#su-company");
   const salt = uid("s"), u = {id: uid("u"), name, email, phone: "", title: "Global CI Director", username: un, role: "global", regionId: "", regionIds: [], siteId: "", pillars: [], salt, pw: hashPw(pw, salt), active: true, mustChange: false};
+  if (SERVER) { api("POST", "/api/setup", {user: u, company: DB.company}).then(r => { if (!r.ok) return err(r.error || "Could not set up – try again."); applyState(r); renderSetup(); startApp(); }); return; }
   DB.users.push(u); ME = u; sessionStorage.setItem("gps_me", u.id); log("Workspace set up — Director login created"); save(); renderSetup(); startApp();
 }
 function renderDemoAccounts() {
@@ -1053,6 +1108,10 @@ function renderDemoAccounts() {
     $("#lg-user").value = o.value; $("#lg-pass").value = o.dataset.pw; signIn(o.value, o.dataset.pw); });
 }
 function signIn(username, pw) {
+  if (SERVER) { $("#lg-err").textContent = "";
+    return api("POST", "/api/login", {username: username.trim().toLowerCase(), password: pw}).then(r => {
+      if (!r.ok || r.fail) { $("#lg-err").textContent = r.error || "Wrong username or password."; return; }
+      applyState(r); startApp(); if (ME.mustChange) changePwModal(true); }); }
   const u = DB.users.find(x => x.username === username.trim().toLowerCase() && x.active);
   if (!u || u.pw !== hashPw(pw, u.salt)) { $("#lg-err").textContent = "Wrong username or password."; return; }
   ME = u; sessionStorage.setItem("gps_me", u.id); log("Signed in");
@@ -1062,7 +1121,9 @@ function startApp() {
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
   go({global: "overview", regional: "region", ci: "plant", lead: "approvals"}[ME.role]);
 }
-function signOut() { log("Signed out"); save(); ME = null; sessionStorage.removeItem("gps_me"); closeModal(); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); $("#lg-pass").value = ""; renderDemoAccounts(); }
+function signOut() {
+  if (SERVER) { return SAVING.then(() => api("POST", "/api/logout")).then(() => api("GET", "/api/state")).then(st => { publicStub(st.public || {}); showLogin(); }); }
+  log("Signed out"); save(); ME = null; sessionStorage.removeItem("gps_me"); closeModal(); $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); $("#lg-pass").value = ""; renderDemoAccounts(); }
 
 /* ---------------------------------------------------------------- events */
 document.addEventListener("click", e => {
@@ -1206,11 +1267,20 @@ $("#setup-form").addEventListener("submit", e => { e.preventDefault(); doSetup()
 $("#login-form").addEventListener("submit", e => { e.preventDefault(); signIn($("#lg-user").value, $("#lg-pass").value); });
 
 /* ---------------------------------------------------------------- boot */
+if (SERVER) (async () => {
+  let st = await api("GET", "/api/state");
+  if (st.empty) { await api("POST", "/api/init", {data: freshData(!LIVE)}); st = await api("GET", "/api/state"); }
+  if (st.data) applyState(st); else publicStub(st.public || {});
+  $("#lg-company").textContent = DB.company || "GPS Scorecard";
+  renderDemoAccounts();
+  if (ME) { startApp(); if (ME.mustChange) changePwModal(true); }
+})(); else {
 load();
 $("#lg-company").textContent = DB.company || "GPS Scorecard";
 renderDemoAccounts();
 const sid = sessionStorage.getItem("gps_me");
 if (sid) { const u = DB.users.find(x => x.id === sid && x.active); if (u) { ME = u; startApp(); } }
+}
 </script>
 </body>
 </html>

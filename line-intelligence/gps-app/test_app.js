@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
 
-const APP = 'file://' + path.resolve(process.argv[2]);
+const APP = /^https?:/.test(process.argv[2]) ? process.argv[2] : 'file://' + path.resolve(process.argv[2]);
 const SHOTS = process.argv[3];
 fs.mkdirSync(SHOTS, { recursive: true });
 const results = [];
@@ -34,7 +34,7 @@ const check = (name, ok, detail = '') => { results.push(ok); console.log((ok ? '
 
   // ---------- login
   check('Login screen shows', await page.locator('#login').isVisible());
-  await page.fill('#lg-user', 'director'); await page.fill('#lg-pass', 'wrong'); await page.click('#login-form button[type=submit]');
+  await page.fill('#lg-user', 'director'); await page.fill('#lg-pass', 'wrong'); await page.click('#login-form button[type=submit]'); await page.waitForTimeout(400);
   check('Wrong password rejected', (await text('#lg-err')).includes('Wrong'));
   await shot('01_login');
 
