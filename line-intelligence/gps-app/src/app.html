@@ -212,7 +212,7 @@ td.site{white-space:nowrap}
 const SEED = /*__SEED__*/null;
 const WORLD = /*__WORLD__*/[];
 const LIVE = !!(SEED && SEED.live);
-const STORE_KEY = LIVE ? "gps_scorecard_live_v1" : "gps_scorecard_app_v1";
+const STORE_KEY = LIVE ? "gps_scorecard_live_v1" : "gps_scorecard_app_v2";   // v2 = full demo company (48 plants)
 const DEFAULT_DIVISIONS = ["Dry Mix / Frozen", "Tortilla", "North America Bakery & PDC", "Europe"];
 const divisions = () => DB.divisions || [];
 const siteDiv = x => (x && region(x.regionId)?.division) || "";
@@ -297,7 +297,7 @@ function itemsForSite(siteId, demoLevel = 0, seedNo = 1) {
     let status = "Not started", approval = "", by = "", at = "";
     if (demoLevel > 0) {
       const x = r();
-      if (x < demoLevel * 0.55) { status = "Complete"; const y = r(); approval = y < 0.75 ? "Approved" : "Pending"; if (approval === "Approved") { by = "Demo lead"; at = "2026-11-" + String(1 + Math.floor(r() * 28)).padStart(2, "0"); } }
+      if (demoLevel >= 1 || x < demoLevel * 0.55) { status = "Complete"; const y = r(); approval = demoLevel >= 1 || y < 0.75 ? "Approved" : "Pending"; if (approval === "Approved") { by = "Demo lead"; at = "2026-11-" + String(1 + Math.floor(r() * 28)).padStart(2, "0"); } }
       else if (x < demoLevel * 0.55 + 0.25) status = "In progress";
     }
     const due = demoLevel > 0 && status !== "Complete" && r() < 0.35 ? "2026-1" + (r() < 0.5 ? "1" : "2") + "-" + String(1 + Math.floor(r() * 27)).padStart(2, "0") : "";
@@ -1041,8 +1041,16 @@ function doSetup() {
 function renderDemoAccounts() {
   const box = $("#demo-accts"); if ($("#setup-form")) renderSetup();
   if (!DB.settings.demo) { box.innerHTML = ""; return; }
-  const demo = SEED.users.map(u => `<button data-demo-login="${esc(u.username)}" data-pw="${esc(u.password)}" title="${esc(u.username)} / ${esc(u.password)}">${esc(ROLE_LABEL[u.role])}${u.label ? " · " + esc(u.label) : ""}</button>`).join("");
-  box.innerHTML = `<b>Demo logins</b> (password <code>demo123</code>) — click to sign in:<br>${demo}`;
+  const btn = u => `<button data-demo-login="${esc(u.username)}" data-pw="${esc(u.password)}" title="${esc(u.username)} / ${esc(u.password)}">${esc(ROLE_LABEL[u.role])}${u.label ? " · " + esc(u.label) : ""}</button>`;
+  const many = SEED.users.length > 12;           /* big demo: one button per Director / Regional Manager, CI Managers in a list */
+  const buttons = SEED.users.filter(u => !many || u.role !== "ci").map(btn).join("");
+  const cis = many ? SEED.users.filter(u => u.role === "ci").map(u => { const s = SEED.sites.find(x => x.id === u.siteId) || {};
+    return `<option value="${esc(u.username)}" data-pw="${esc(u.password)}">${esc(s.number || "")} · ${esc(s.name || "")} — ${esc(u.name)}</option>`; }).join("") : "";
+  box.innerHTML = `<b>Demo logins</b> (password <code>demo123</code>) — click to sign in:<br>${buttons}` +
+    (cis ? `<div style="margin-top:8px"><select id="demo-ci" aria-label="Sign in as a CI Manager"><option value="">CI Manager — pick a plant…</option>${cis}</select></div>` : "");
+  const sel = $("#demo-ci");
+  if (sel) sel.addEventListener("change", () => { const o = sel.selectedOptions[0]; if (!o || !o.value) return;
+    $("#lg-user").value = o.value; $("#lg-pass").value = o.dataset.pw; signIn(o.value, o.dataset.pw); });
 }
 function signIn(username, pw) {
   const u = DB.users.find(x => x.username === username.trim().toLowerCase() && x.active);

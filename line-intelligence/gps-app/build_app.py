@@ -62,6 +62,39 @@ def seed(src):
             "sites": sites, "users": users}
 
 
+def full_demo_seed(src):
+    """Same demo company as the Excel demo set: 4 continents x 3 regions x 4 plants, all divisions, a login per person."""
+    sys.path.insert(0, os.path.join(HERE, "..", "excel-gps"))
+    import build_excel_demo as D
+    s = seed(src)
+    cid = {"North America": "con_na", "Canada": "con_ca", "Europe": "con_eu", "Latin America": "con_la"}
+    s["continents"] = [{"id": v, "name": k, "notes": ""} for k, v in cid.items()]
+    rid = lambda name: "reg_" + "".join(ch for ch in name.lower() if ch.isalnum())
+    s["regions"] = [{"id": rid(reg), "continentId": cid[cont], "name": reg, "division": div, "area": area, "notes": ""}
+                    for cont, reg, div, rm, area in D.REGIONS]
+    by_reg = D.plants_by_region()
+    sites, users, k = [], [], 0
+    users.append({"id": "u_glob", "name": D.DIRECTOR[0], "username": "director", "role": "global", "regionId": "", "siteId": "", "pillars": [],
+                  "label": "", "email": D.DIRECTOR[1], "phone": "", "title": "Global CI Director", "password": "demo123"})
+    for ri, (cont, reg, div, rm, area) in enumerate(D.REGIONS):
+        users.append({"id": "u_" + rid(reg), "name": rm, "username": "rm." + rid(reg)[4:], "role": "regional", "regionId": rid(reg), "siteId": "",
+                      "pillars": [], "label": f"{reg} · {cont}", "email": D.slug_email(rm), "phone": "", "title": "Regional Manager", "password": "demo123"})
+        for pi, p in enumerate(by_reg[reg]):
+            ci = f"{D.FIRST[(ri * 4 + pi) % 20]} {D.LAST[(ri * 7 + pi * 3) % 20]}"
+            sid = f"s{p['number']}"
+            country = p["location"].split(", ")[-1] if not p["manager"] else "USA"
+            sites.append({"id": sid, "number": str(p["number"]), "name": p["location"], "country": country,
+                          "manager": p["manager"] or f"{D.FIRST[k % 20]} {D.LAST[(k + 5) % 20]}", "regionId": rid(reg), "lat": p["lat"], "lon": p["lon"],
+                          "demoLevel": D.LEVELS[k % len(D.LEVELS)], "targetDate": f"2027-{3 + (ri * 4 + pi) % 9:02d}-28"})
+            users.append({"id": "u_ci" + str(p["number"]), "name": ci, "username": f"ci.{p['number']}", "role": "ci", "regionId": rid(reg), "siteId": sid,
+                          "pillars": [], "label": "", "email": D.slug_email(ci), "phone": "", "title": "CI Manager", "password": "demo123"})
+            k += 1
+    users.append({"id": "u_lead1200", "name": "Pillar Lead – AM & PM", "username": "lead.1200", "role": "lead", "regionId": "reg_central", "siteId": "s1200",
+                  "pillars": ["AM", "PM"], "label": "AM & PM · 1200", "email": "lead.1200@example.com", "phone": "", "title": "Pillar Lead", "password": "demo123"})
+    s["sites"], s["users"] = sites, users
+    return s
+
+
 def live_seed(src):
     s = seed(src)
     s["live"] = True
@@ -73,7 +106,7 @@ def live_seed(src):
 
 def main(src, world, out, live=False):
     html = open(os.path.join(HERE, "src", "app.html"), encoding="utf-8").read()
-    s = live_seed(src) if live else seed(src)
+    s = live_seed(src) if live else full_demo_seed(src)
     assert len(s["template"]) == 32, len(s["template"])
     paths = json.load(open(world))
     html = html.replace("/*__SEED__*/null", json.dumps(s, ensure_ascii=False).replace("</", "<\\/"))
