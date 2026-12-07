@@ -43,7 +43,7 @@ def sites_sheet(wb, nav, kind, plants, nr, badge=None, brand=None):
     src = "the CI Manager's 'Report to Regional' row" if kind == "regional" else "the 'Report to Global' rows of each Regional Scorecard"
     title(ws, "Sites", f"Paste {src} on the plant's row (click Plant # › Paste Special › Values) – or type the numbers. "
                        "Fill Region, CI Manager and email once; the CI Manager login appears in Users & logins.")
-    heads = A.SUMMARY_HEAD + ["Region", "CI Manager", "CI Manager email", "Bronze target", "Active", "Score", "Status"]
+    heads = A.SUMMARY_HEAD + ["Region", "CI Manager", "CI Manager email", "Target date", "Active", "Score", "Status"]
     for k, h in enumerate(heads):
         put(ws, f"{L(3 + k)}5", h.upper(), sz=8, b=True, color=MUTED, fill=WHITE, border=UNDER, wrap=True, v="bottom")
     ws.row_dimensions[5].height = 28
@@ -56,11 +56,15 @@ def sites_sheet(wb, nav, kind, plants, nr, badge=None, brand=None):
                 if p else [None] * 22)
         for c, v in enumerate(vals):
             put(ws, f"{L(3 + c)}{r}", v, fill=INPUT, border=UNDER, b=c == 0, h="left" if c in (1, 17, 18, 19) else "center",
-                fmt="0%" if 7 <= c <= 15 else ("mm/dd/yyyy" if c in (16, 20) else None))
+                fmt="0.00" if 7 <= c <= 15 else ("mm/dd/yyyy" if c in (16, 20) else None))
         on = f'$C{r}=""'
         act = f'AND($C{r}<>"",$X{r}<>"No")'
         put(ws, f"Y{r}", f'=IF({on},"",{score_f(r)})', h="center", fmt="0%", border=UNDER, fill=WHITE)
-        put(ws, f"Z{r}", f'=IF({on},"",{status(f"N($E{r})", f"N($F{r})", f"Y{r}", "No data")})', h="center", b=True, border=UNDER, fill=WHITE)
+        lvn = f"$AN{r}&\" achieved\""
+        put(ws, f"Z{r}", f'=IF({on},"",IF($AO{r}=4,"Platinum achieved",IF(N($E{r})=0,IF($AO{r}>=1,{lvn},"No data"),IF(N($F{r})=N($E{r}),IF($AO{r}>=1,{lvn},"On track"),'
+                         f'IF(Y{r}>=0.67,"On track",IF(Y{r}>=0.34,"Progressing","At risk"))))))', h="center", b=True, border=UNDER, fill=WHITE)
+        ws[f"AO{r}"] = f'=IF({on},"",IF(COUNT($J{r}:$R{r})=0,0,INT(MIN($J{r}:$R{r})+0.000001)))'
+        put(ws, f"AN{r}", f'=IF({on},"",{A.LEVEL_F(f"$AO{r}")})', h="center", b=True, border=UNDER, fill=WHITE)
         look = lambda col: f'IFERROR(INDEX({Rg(col)},MATCH($T{r},{Rg("D")},0))&"","")'
         ws[f"AA{r}"] = f"=IF({on},\"\",{look('C')})"
         ws[f"AB{r}"] = f"=IF({on},\"\",{look('E')})"
@@ -68,16 +72,20 @@ def sites_sheet(wb, nav, kind, plants, nr, badge=None, brand=None):
         ws[f"AD{r}"] = f"=N(AD{r - 1})+IF(AND({act},$T{r}=RegionSel),1,0)"
         ws[f"AE{r}"] = f"=N(AE{r - 1})+IF(AND({act},$AA{r}=ContSel),1,0)"
         ws[f"AH{r}"] = f'=IF(AND({act},OR(DivSel="All",$AB{r}=DivSel)),1,0)'
-        ws[f"AF{r}"] = f"=IF(AH{r}=1,Y{r}+(1000-ROW())/10000000,-1)"
-        ws[f"AG{r}"] = f"=IF(AH{r}=1,Y{r}-(1000-ROW())/10000000,99)"
+        ws[f"AF{r}"] = f"=IF(AH{r}=1,AO{r}+MIN(Y{r},0.99)+(1000-ROW())/10000000,-1)"      # rank: level, then progress to the next
+        ws[f"AG{r}"] = f"=IF(AH{r}=1,AO{r}+MIN(Y{r},0.99)-(1000-ROW())/10000000,99)"
         ws[f"AI{r}"] = f"=N(AI{r - 1})+IF(AND({act},N($G{r})>0),1,0)"
         ws[f"AJ{r}"] = f"=IF({on},\"\",{look('G')})"
         ws[f"AK{r}"] = f"=N(AK{r - 1})+IF({act},1,0)"
         for col, j in (("AL", 3), ("AM", 4)):
             put(ws, f"{col}{r}", p[j] if p and len(p) > j else None, fill=INPUT, border=UNDER, h="center", fmt="0.0000")
-    for col, h in (("AL", "Latitude"), ("AM", "Longitude")):
+    for col, h in (("AL", "Latitude"), ("AM", "Longitude"), ("AN", "Level reached")):
         put(ws, f"{col}5", h.upper(), sz=8, b=True, color=MUTED, fill=WHITE, border=UNDER, wrap=True, v="bottom")
         ws.column_dimensions[col].width = 11
+    ws.column_dimensions["AN"].width = 15
+    ws.column_dimensions["AO"].hidden = True
+    pill_cf(ws, f"AN{S0}:AN{S1}")
+    put(ws, "J4", "PILLARS = level reached + progress to the next (1.45 = Bronze, 45% of Silver · 4.00 = Platinum)", sz=8, color=MUTED)
     put(ws, "AL4", "MAP LOCATION – Google Maps: right-click the plant, click the numbers to copy (latitude, longitude)", sz=8, color=MUTED)
     pill_cf(ws, f"Z{S0}:Z{S1}")
     pct_cf(ws, f"Y{S0}:Y{S1}")
@@ -196,7 +204,9 @@ def settings_sheet(wb, nav, extra=(), badge=None, brand=None):
     put(ws, "C11", "  Scoring rule", sz=9, b=True, color=MUTED, fill=WHITE)
     put(ws, "D11", "Complete counts only after the Regional Manager approves it.", sz=9, fill=WHITE)
     put(ws, "C12", "  Status", sz=9, b=True, color=MUTED, fill=WHITE)
-    put(ws, "D12", "At risk <34% · Progressing 34–66% · On track ≥67% · Bronze achieved = every item approved", sz=9, fill=WHITE)
+    put(ws, "D12", "At risk <34% · Progressing 34–66% · On track ≥67% – progress to the plant's next level", sz=9, fill=WHITE)
+    put(ws, "C13", "  Levels", sz=9, b=True, color=MUTED, fill=WHITE)
+    put(ws, "D13", "Bronze → Silver → Gold → Platinum. Pillar level = all its items for that level approved. Plant level = lowest pillar.", sz=9, fill=WHITE)
     ws.column_dimensions["C"].width = 22
     card(ws, 5, 14, 16, 22)
     put(ws, "N5", "  Pillars", sz=12, b=True, fill=WHITE)
@@ -204,6 +214,34 @@ def settings_sheet(wb, nav, extra=(), badge=None, brand=None):
         put(ws, f"N{6 + k}", "  " + code, b=True, fill=WHITE)
         put(ws, f"O{6 + k}", nm or None, fill=INPUT, border=BOX)
         merge(ws, 6 + k, 15, 21)
+
+
+def level_goals_sheet(wb, nav, goals=None, badge=None, brand=None):
+    """Company standard: the goal of every pillar at every level (Bronze → Platinum). CI Managers copy them to their Pillar goals page."""
+    goals = goals or {}
+    ws = A.page(wb, "Level goals", nav, rows=20, who=False, badge=badge, brand=brand)
+    title(ws, "🎯  Level goals", "The standard goal (definition of done) for every pillar at every level. Share it with the CI Managers – "
+                               "they use the same goals on their Pillar goals page and add the tasks with the matching Level on Action items.")
+    card(ws, 5, 3, 14, LASTCOL)
+    put(ws, "C5", "PILLAR", sz=8, b=True, color=MUTED, fill=WHITE, border=UNDER, v="bottom")
+    merge(ws, 5, 3, 4)
+    for j, lv in enumerate(A.LEVELS):
+        c = 5 + j * 5
+        put(ws, f"{L(c)}5", lv.upper(), sz=9, b=True, color=A.LEVEL_COL[lv][1], fill=A.LEVEL_COL[lv][0], border=UNDER, h="center")
+        merge(ws, 5, c, c + 4)
+    ws.row_dimensions[5].height = 22
+    for k, (code, nm) in enumerate(PILLARS):
+        r = 6 + k
+        put(ws, f"C{r}", f'=" {code}"&IF(INDEX(Settings!$O$6:$O$14,{k + 1})="","",CHAR(10)&" "&INDEX(Settings!$O$6:$O$14,{k + 1}))', b=True, fill=WHITE,
+            border=UNDER, wrap=True, sz=9)
+        merge(ws, r, 3, 4)
+        for j, lv in enumerate(A.LEVELS):
+            c = 5 + j * 5
+            put(ws, f"{L(c)}{r}", goals.get((code, lv)) or goals.get(lv) or A.DEFAULT_GOALS.get(lv), fill=INPUT, border=BOX, wrap=True, sz=9, v="top")
+            merge(ws, r, c, c + 4)
+        ws.row_dimensions[r].height = 48
+    put(ws, "C16", "Rules: a pillar reaches a level when every task of that level is complete and approved, and the level before it is reached. "
+                   "The plant level is the lowest of its 9 pillars.", sz=9, color=MUTED)
 
 
 def lists_sheet(wb, nr, kind):
@@ -228,6 +266,16 @@ def lists_sheet(wb, nr, kind):
     ws.sheet_state = "hidden"
 
 
+def levels_card(ws, r, c, r2):
+    """Card: number of plants at each level (counts in Z11..Z15 of the page)."""
+    card(ws, r, c, r2, LASTCOL)
+    put(ws, f"{L(c)}{r}", "  LEVEL REACHED", sz=8, b=True, color=MUTED, fill=WHITE, v="bottom")
+    for j, lv in enumerate([A.LEVEL0] + A.LEVELS):
+        rr = r + 1 + j * 2 - (1 if j else 0) * 0
+        put(ws, f"{L(c)}{rr}", "  " + lv, sz=9, b=True, fill=WHITE, color=MUTED if j == 0 else A.LEVEL_COL[lv][1])
+        put(ws, f"{L(c + 3)}{rr}", f"=Z{11 + j}", sz=12, b=True, fill=WHITE, h="right")
+
+
 # ------------------------------------------------------------------ dashboard pages
 def region_page(wb, G, nav, name, nr, badge=None, brand=None):
     ws = A.page(wb, name, nav, rows=110, who=False, badge=badge, brand=brand)
@@ -239,15 +287,18 @@ def region_page(wb, G, nav, name, nr, badge=None, brand=None):
     sm = lambda c: f"SUMIFS({SX(c)},{crit})"
     for k, f_ in enumerate((f"=COUNTIFS({crit})", f"={sm('E')}", f"={sm('F')}", f"={sm('G')}", f"={sm('H')}", f"={sm('I')}",
                             "=IF(Z2=0,0,(Z3+0.5*(Z4+Z5))/Z2)", f'=IF(Z1=0,"No plants",{status("Z2", "Z3", "Z7", "No data")})',
-                            f'=COUNTIFS({crit},{SX("Z")},"Bronze achieved")')):
+                            f'=COUNTIFS({crit},{SX("AO")},">=1")')):
         ws[f"Z{k + 1}"] = f_
+    for j in range(5):
+        ws[f"Z{11 + j}"] = f'=COUNTIFS({crit},{SX("AO")},{j})'
     ws.column_dimensions["Z"].hidden = True
     S = f"'{name}'!"
+    levels_card(ws, 8, 21, 17)
     gauge_card(G, ws, 8, 3, 6, 15, f"{S}$Z$7", f"{S}$Z$8", "Region readiness", '=Z3&" of "&Z2&" items approved"', size=7.2, pct=26)
     put(ws, "C20", "=Z8", sz=9, b=True, fill=WHITE, h="center")
     merge(ws, 20, 3, 8)
     pill_cf(ws, "C20")
-    for k, (lab, val, sub, col) in enumerate((("Sites", "=Z1", '=Z9&" at Bronze"', INK), ("Awaiting approval", "=Z4", "completed, not yet approved", "9A6700"),
+    for k, (lab, val, sub, col) in enumerate((("Sites", "=Z1", '=Z9&" at Bronze or above"', INK), ("Awaiting approval", "=Z4", "completed, not yet approved", "9A6700"),
                                               ("In progress", "=Z5", None, INK), ("Overdue", "=Z6", "past target date", RED))):
         kpi(ws, 8 + (k // 2) * 5, 10 + (k % 2) * 5, lab, val, sub, cols=5, color=col)
     section(ws, 24, "Plants", "one gauge per plant")
@@ -256,29 +307,29 @@ def region_page(wb, G, nav, name, nr, badge=None, brand=None):
         r = 25 + (k // 5) * 14
         rr = 20 + k
         idx = f"MATCH({k + 1},{SX('AD')},0)"
-        for j, col in enumerate("CDYZEF"):
+        for j, col in enumerate(["C", "D", "Y", "Z", "E", "F", "AN"]):
             ws[f"{L(27 + j)}{rr}"] = f'=IFERROR(INDEX({SX(col)},{idx}),"")'
         gauge_card(G, ws, r, c, 4, 13, f"{S}$AC${rr}", f"{S}$AD${rr}", f'=IF(AA{rr}="","",AA{rr}&" · "&AB{rr})',
-                   f'=IF(AA{rr}="","",N(AF{rr})&" of "&N(AE{rr})&" approved")', blank_f=f'{S}$AA${rr}=""', pill=f"=AD{rr}")
-    for c in range(27, 33):
+                   f'=IF(AA{rr}="","",AD{rr}&" · "&N(AF{rr})&"/"&N(AE{rr}))', blank_f=f'{S}$AA${rr}=""', pill=f"=AG{rr}")
+    for c in range(27, 34):
         ws.column_dimensions[L(c)].hidden = True
     top = 68
     section(ws, top, "By plant")
     card(ws, top + 1, 3, top + 17, LASTCOL)
     table_head(ws, top + 1, 3, [("Plant", 1), ("Location", 3), ("CI Manager", 3), ("Items", 1), ("Approved", 2), ("Awaiting approval", 2),
-                                ("In progress", 2), ("Overdue", 2), ("Score", 2), ("Status", 4)])
+                                ("In progress", 2), ("Overdue", 2), ("Score", 2), ("Level", 2), ("Status", 2)])
     for k in range(15):
         r = top + 2 + k
         idx = f"MATCH({k + 1},{SX('AD')},0)"
         g = lambda c: f'=IFERROR(INDEX({SX(c)},{idx}),"")'
         table_row(ws, r, 3, [(g("C"), 1, "b"), (g("D"), 3, "txt"), (g("U"), 3, "txt"), (g("E"), 1, "num"), (g("F"), 2, "num"), (g("G"), 2, "num"),
-                             (g("H"), 2, "num"), (g("I"), 2, "num"), (g("Y"), 2, "pct"), (g("Z"), 4, "pill")])
-    pill_cf(ws, f"U{top + 2}:U{top + 16}")
+                             (g("H"), 2, "num"), (g("I"), 2, "num"), (g("Y"), 2, "pct"), (g("AN"), 2, "pill"), (g("Z"), 2, "pill")])
+    pill_cf(ws, f"U{top + 2}:W{top + 16}")
     pct_cf(ws, f"S{top + 2}:S{top + 16}")
     r = top + 17
     table_row(ws, r, 3, [("REGION", 1, "b"), ('=Z1&" sites"', 6, "txt"), ("=Z2", 1, "num"), ("=Z3", 2, "num"), ("=Z4", 2, "num"), ("=Z5", 2, "num"),
-                         ("=Z6", 2, "num"), ("=Z7", 2, "pct"), ("=Z8", 4, "pill")], fill=BG)
-    pill_cf(ws, f"U{r}")
+                         ("=Z6", 2, "num"), ("=Z7", 2, "pct"), ('=Z9&" Bronze+"', 2, "txt"), ("=Z8", 2, "pill")], fill=BG)
+    pill_cf(ws, f"W{r}")
 
 
 def plant_page(wb, G, nav, nr, badge=None, brand=None):
@@ -293,22 +344,33 @@ def plant_page(wb, G, nav, nr, badge=None, brand=None):
     ws["Z6"] = "=IF(Z1=0,0,(Z2+0.5*(Z3+Z4))/Z1)"
     ws["Z7"] = f'=IF(PlantSel="","No data",{status("Z1", "Z2", "Z6", "No data")})'
     ws["Z8"] = f'=IFERROR(IF(INDEX({SX("W")},MATCH(PlantSel,{SX("C")},0))="","",INDEX({SX("W")},MATCH(PlantSel,{SX("C")},0))-TODAY()),"")'
+    ws["Z7"] = f'=IF(PlantSel="","No data",{look("Z")})'
+    ws["Z9"] = f"=IFERROR(N(INDEX({SX('AO')},MATCH(PlantSel,{SX('C')},0))),0)"
+    ws["Z10"] = '=CHOOSE(MIN(Z9+1,4),"Bronze","Silver","Gold","Platinum")'
+    ws["Z11"] = "=" + A.LEVEL_F("Z9")
     for k, code in enumerate(CODES):
         r = 20 + k
+        v = f"AD{r}"
         ws[f"Z{r}"] = code
-        ws[f"AA{r}"] = f"={num(L(10 + k))}"
-        ws[f"AB{r}"] = f'=IF(Z1=0,"No data",IF(AA{r}>=1,"Bronze achieved",IF(AA{r}>=0.67,"On track",IF(AA{r}>=0.34,"Progressing","At risk"))))'
-    for c in range(26, 29):
+        ws[f"AD{r}"] = f"={num(L(10 + k))}"                                  # pasted value: level + progress to the next
+        ws[f"AC{r}"] = f"=INT(MIN({v},4)+0.000001)"
+        ws[f"AA{r}"] = f"=IF(AC{r}>=4,1,{v}-AC{r})"
+        ws[f"AB{r}"] = f'=IF(Z1+COUNT({v})=0,"No data",IF(AC{r}>=4,"Platinum achieved",IF(AA{r}>=0.67,"On track",IF(AA{r}>=0.34,"Progressing","At risk"))))'
+        ws[f"AE{r}"] = "=" + A.LEVEL_F(f"AC{r}")
+        ws[f"AF{r}"] = f'=CHOOSE(MIN(AC{r}+1,4),"Bronze","Silver","Gold","Platinum")'
+    for c in range(26, 33):
         ws.column_dimensions[L(c)].hidden = True
     S = "'Plant scorecard'!"
-    gauge_card(G, ws, 8, 3, 6, 15, f"{S}$Z$6", f"{S}$Z$7", "Plant readiness", '=Z2&" of "&Z1&" items approved"', size=7.2, pct=26)
+    gauge_card(G, ws, 8, 3, 6, 15, f"{S}$Z$6", f"{S}$Z$7", '=IF(Z9>=4,"All levels reached","Progress to "&Z10)', '=Z2&" of "&Z1&" items approved"', size=7.2, pct=26)
     put(ws, "C20", "=Z7", sz=9, b=True, fill=WHITE, h="center")
     merge(ws, 20, 3, 8)
     pill_cf(ws, "C20")
+    put(ws, "C21", '="Level reached: "&Z11', sz=10, b=True, fill=WHITE, h="center", color=BRAND)
+    merge(ws, 21, 3, 8)
     tgt = f'IFERROR(INDEX({SX("W")},MATCH(PlantSel,{SX("C")},0)),"")'
     for k, (lab, val, sub, col, fmt) in enumerate((("Awaiting approval", "=Z3", "completed, not yet approved", "9A6700", None),
                                                    ("In progress", "=Z4", None, INK, None), ("Overdue", "=Z5", "past target date", RED, None),
-                                                   ("Bronze target", f'=IF({tgt}="","Not set",{tgt})', '=IF(Z8="","set it on Sites",IF(Z8<0,-Z8&" days late",Z8&" days to go"))', INK, "mmm d, yyyy"))):
+                                                   ("Target date", f'=IF({tgt}="","Not set",{tgt})', '=Z10&IF(Z8="",": set it on Sites",IF(Z8<0,": "&-Z8&" days late",": "&Z8&" days to go"))', INK, "mmm d, yyyy"))):
         kpi(ws, 8 + (k // 2) * 5, 10 + (k % 2) * 5, lab, val, sub, cols=5, color=col, fmt=fmt)
     card(ws, 8, 21, 17, LASTCOL)
     put(ws, "U8", "  PLANT TEAM", sz=8, b=True, color=MUTED, fill=WHITE, v="bottom")
@@ -317,13 +379,15 @@ def plant_page(wb, G, nav, nr, badge=None, brand=None):
         put(ws, f"U{r}", "  " + lab, sz=8, color=MUTED, fill=WHITE)
         put(ws, f"U{r + 1}", f'="  "&{nm}', sz=10, b=True, fill=WHITE)
         put(ws, f"U{r + 2}", f'="  "&{em}', sz=8, color=BLUE, fill=WHITE)
-    section(ws, 24, "Pillars", "pillar scores from the plant's last report")
+    put(ws, "U16", '="  Level reached: "&Z11', sz=10, b=True, color=BRAND, fill=WHITE)
+    section(ws, 24, "Pillars", "level reached (badge) and progress to each pillar's next level · from the plant's last report")
     for k, code in enumerate(CODES):
         c = 3 + (k % 5) * 4
         r = 25 + (k // 5) * 13
         rr = 20 + k
         gauge_card(G, ws, r, c, 4, 12, f"{S}$AA${rr}", f"{S}$AB${rr}",
-                   f'=Z{rr}&IF(INDEX(Settings!$O$6:$O$14,{k + 1})="",""," · "&INDEX(Settings!$O$6:$O$14,{k + 1}))', None, pill=f"=AB{rr}")
+                   f'=Z{rr}&IF(INDEX(Settings!$O$6:$O$14,{k + 1})="",""," · "&INDEX(Settings!$O$6:$O$14,{k + 1}))',
+                   f'=IF(AC{rr}>=4,"all levels done","→ "&AF{rr})', pill=f"=AE{rr}")
 
 
 def approvals_page(wb, nav, badge, brand):
@@ -355,14 +419,16 @@ def approvals_page(wb, nav, badge, brand):
 
 def global_overview(wb, G, nav, nr, brand):
     ws = A.page(wb, "Global overview", nav, rows=150, who=False, brand=brand)
-    title(ws, "Global overview", '=Settings!$D$6&" · GPS Bronze level readiness · "&TEXT(TODAY(),"mmmm d, yyyy")', '="☀  "&Settings!$D$7')
+    title(ws, "Global overview", '=Settings!$D$6&" · GPS level readiness (Bronze → Silver → Gold → Platinum) · "&TEXT(TODAY(),"mmmm d, yyyy")', '="☀  "&Settings!$D$7')
     selector(ws, 5, 3, "DIVISION", f"=Lists!$J$2:$J${NL + 2}", '="Showing: "&IF(DivSel="All","All divisions",DivSel)', "Show every division or one.", cols=3)
     inc = f'{SX("AH")},1'
     for k, f_ in enumerate((f"=SUMPRODUCT(({SX('AH')}=1)*1)", f"=SUMIFS({SX('E')},{inc})", f"=SUMIFS({SX('F')},{inc})", f"=SUMIFS({SX('G')},{inc})",
                             f"=SUMIFS({SX('H')},{inc})", f"=SUMIFS({SX('I')},{inc})", "=IF(Z2=0,0,(Z3+0.5*(Z4+Z5))/Z2)",
-                            f'=IF(Z1=0,"No plants",{status("Z2", "Z3", "Z7", "No data")})', f'=COUNTIFS({inc},{SX("Z")},"Bronze achieved")',
+                            f'=IF(Z1=0,"No plants",{status("Z2", "Z3", "Z7", "No data")})', f'=COUNTIFS({inc},{SX("AO")},">=1")',
                             f'=SUMPRODUCT(({SX("AH")}=1)*({SX("E")}>0))')):
         ws[f"Z{k + 1}"] = f_
+    for j in range(5):
+        ws[f"Z{11 + j}"] = f'=COUNTIFS({inc},{SX("AO")},{j})'
     ws.column_dimensions["Z"].hidden = True
     S = "'Global overview'!"
     gauge_card(G, ws, 8, 3, 6, 15, f"{S}$Z$7", f"{S}$Z$8", "Company readiness", '=Z3&" of "&Z2&" items approved"', size=7.2, pct=26)
@@ -371,7 +437,7 @@ def global_overview(wb, G, nav, nr, brand):
     pill_cf(ws, "C20")
     tiles = [("Continents", f"=SUMPRODUCT(('Continents & regions'!$U$6:$U${5 + NL}<>\"\")*1)", None, INK),
              ("Regions", f"=COUNTA('Continents & regions'!$D$6:$D${5 + nr})", None, INK), ("Sites", "=Z1", '=Z10&" reporting"', INK),
-             ("At Bronze", "=Z9", '="of "&Z1&" sites"', INK), ("Awaiting approval", "=Z4", "completed, not yet approved", "9A6700"),
+             ("Bronze or above", "=Z9", '="Silver "&Z13&" · Gold "&Z14&" · Plat. "&Z15', INK), ("Awaiting approval", "=Z4", "completed, not yet approved", "9A6700"),
              ("In progress", "=Z5", None, INK), ("Overdue", "=Z6", "past target date", RED), ("Items approved", "=Z3", '="of "&Z2&" items"', INK)]
     for k, (lab, val, sub, col) in enumerate(tiles):
         kpi(ws, 8 + (k // 4) * 5, 10 + (k % 4) * 4, lab, val, sub, cols=4 if k % 4 < 3 else 3, color=col)
@@ -407,19 +473,19 @@ def global_overview(wb, G, nav, nr, brand):
     section(ws, top, "Site ranking", "highest readiness first · follows the division filter")
     card(ws, top + 1, 3, top + 2 + NS, LASTCOL)
     table_head(ws, top + 1, 3, [("#", 1), ("Plant", 1), ("Location", 3), ("Region", 2), ("Division", 3), ("Items", 1), ("Approved", 1), ("Awaiting", 1),
-                                ("Overdue", 1), ("Score", 1), ("Readiness", 4), ("Status", 3)])
+                                ("Overdue", 1), ("Score", 1), ("Progress", 2), ("Level", 2), ("Status", 3)])
     for k in range(NS):
         r = top + 2 + k
         m = f"MATCH(LARGE({SX('AF')},{k + 1}),{SX('AF')},0)"
         ok = f"LARGE({SX('AF')},{k + 1})<0"
         g = lambda c: f'=IFERROR(IF({ok},"",INDEX({SX(c)},{m})),"")'
         table_row(ws, r, 3, [(f'=IFERROR(IF({ok},"",{k + 1}),"")', 1, "num"), (g("C"), 1, "b"), (g("D"), 3, "txt"), (g("T"), 2, "txt"), (g("AB"), 3, "txt"),
-                             (g("E"), 1, "num"), (g("F"), 1, "num"), (g("G"), 1, "num"), (g("I"), 1, "num"), (g("Y"), 1, "pct"), (g("Y"), 4, "pct"),
-                             (g("Z"), 3, "pill")])
-        ws[f"P{r}"].font = F(1, False, WHITE)
-    pill_cf(ws, f"V{top + 2}:V{top + 1 + NS}")
-    pct_cf(ws, f"O{top + 2}:O{top + 1 + NS}")
-    A.bar_cf(ws, f"P{top + 2}:P{top + 1 + NS}")
+                             (g("E"), 1, "num"), (g("F"), 1, "num"), (g("G"), 1, "num"), (g("I"), 1, "num"), (g("Y"), 1, "pct"), (g("Y"), 2, "pct"),
+                             (g("AN"), 2, "pill"), (g("Z"), 3, "pill")])
+        ws[f"R{r}"].font = F(1, False, WHITE)
+    pill_cf(ws, f"T{top + 2}:X{top + 1 + NS}")
+    pct_cf(ws, f"Q{top + 2}:Q{top + 1 + NS}")
+    A.bar_cf(ws, f"R{top + 2}:R{top + 1 + NS}")
 
 
 def continents_page(wb, G, nav, nr, brand):
@@ -467,16 +533,22 @@ def continents_page(wb, G, nav, nr, brand):
 def present_page(wb, G, nav, kind, brand, badge=None):
     ws = A.page(wb, "Present", nav, rows=40, who=False, dark=True, badge=badge, brand=brand)
     src = "'Global overview'" if kind == "global" else "'My region'"
-    head = '=Settings!$D$6&"  ·  GPS Bronze Level Readiness"' if kind == "global" else '=RegionSel&"  ·  GPS Bronze Level Readiness"'
+    head = '=Settings!$D$6&"  ·  GPS Level Readiness"' if kind == "global" else '=RegionSel&"  ·  GPS Level Readiness"'
     put(ws, "C2", head, sz=24, b=True, color="FFFFFF")
     ws.row_dimensions[2].height = 40
     put(ws, "C3", ('="CEO view · "' if kind == "global" else '="Region review · "') + '&TEXT(TODAY(),"mmmm d, yyyy")&" · Ctrl+P prints one page"', sz=11, color=SIDE_TXT)
     G.add(ws, 5, 4, f"{src}!$Z$7", f"{src}!$Z$8", size=9.5, pct_sz=40, label="Company readiness" if kind == "global" else "Region readiness",
-          meta=f"={src}!$Z$3&\" of \"&{src}!$Z$2&\" items approved · \"&{src}!$Z$9&\" sites at Bronze\"", dark=True)
+          meta=f"={src}!$Z$3&\" of \"&{src}!$Z$2&\" items approved · \"&{src}!$Z$9&\" sites at Bronze or above\"", dark=True)
     for k, (lab, z) in enumerate((("SITES", "Z1"), ("AWAITING APPROVAL", "Z4"), ("OVERDUE", "Z6"))):
         put(ws, f"{L(11 + k * 4)}6", lab, sz=9, b=True, color=SIDE_TXT)
         put(ws, f"{L(11 + k * 4)}7", f"={src}!${z[0]}${z[1:]}", sz=30, b=True, color="FFFFFF")
     ws.row_dimensions[7].height = 44
+    put(ws, "D22", "LEVELS", sz=9, b=True, color=SIDE_TXT)
+    for j, lv in enumerate([A.LEVEL0] + A.LEVELS):
+        c = 6 + j * 4
+        put(ws, f"{L(c)}22", lv.upper(), sz=8, b=True, color=SIDE_TXT)
+        put(ws, f"{L(c + 2)}22", f"={src}!$Z${11 + j}", sz=16, b=True, color="FFFFFF" if j == 0 else A.LEVEL_COL[lv][0])
+    ws.row_dimensions[22].height = 26
     if kind == "global":
         for k in range(5):
             b = 40 + k * 3
@@ -495,7 +567,7 @@ def present_page(wb, G, nav, kind, brand, badge=None):
             put(ws, f"{L(c0)}{r}", f'=IFERROR(IF({bad},"",INDEX({SX("C")},{idx})&"  "&INDEX({SX("D")},{idx})),"")', sz=11, color="FFFFFF", fill=NAVY2)
             merge(ws, r, c0, c0 + 5)
             put(ws, f"{L(c0 + 6)}{r}", f'=IFERROR(IF({bad},"",INDEX({SX("Y")},{idx})),"")', sz=12, b=True, color="FFFFFF", fill=NAVY2, fmt="0%", h="right")
-            put(ws, f"{L(c0 + 7)}{r}", f'=IFERROR(IF({bad},"",INDEX({SX("Z")},{idx})),"")', sz=9, b=True, fill=NAVY2, h="center")
+            put(ws, f"{L(c0 + 7)}{r}", f'=IFERROR(IF({bad},"",INDEX({SX("AN")},{idx})),"")', sz=9, b=True, fill=NAVY2, h="center")
             merge(ws, r, c0 + 7, c0 + 8)
             ws.row_dimensions[r].height = 24
         pill_cf(ws, f"{L(c0 + 7)}25:{L(c0 + 7)}29")
@@ -513,7 +585,7 @@ def report_global_page(wb, nav, badge, brand):
         r = S0 + k
         for j, col in enumerate(SUM_COLS + ["T"]):
             put(ws, f"{L(3 + j)}{r}", f'=IF(Sites!$C{r}="","",IF(Sites!{col}{r}="","",Sites!{col}{r}))', fill=INPUT, border=UNDER, h="center",
-                fmt="0%" if 7 <= j <= 15 else ("mm/dd/yyyy" if j == 16 else None))
+                fmt="0.00" if 7 <= j <= 15 else ("mm/dd/yyyy" if j == 16 else None))
         for col, src_ in (("W", "AL"), ("X", "AM")):
             put(ws, f"{col}{r}", f'=IF(OR(Sites!$C{r}="",Sites!{src_}{r}=""),"",Sites!{src_}{r})', fill=INPUT, border=UNDER, h="center", fmt="0.0000")
     for col, h in (("W", "Latitude"), ("X", "Longitude")):
@@ -525,7 +597,7 @@ def report_global_page(wb, nav, badge, brand):
 
 
 # ------------------------------------------------------------------ map (like the app's world map)
-STATUSES = (("At risk", RED), ("Progressing", A.AMBER), ("On track", GREEN), ("Bronze achieved", A.GOLD), ("No data", "98A2B3"))
+STATUSES = (("At risk", RED), ("Progressing", A.AMBER), ("On track", GREEN), ("Level achieved", A.GOLD), ("No data", "98A2B3"))
 ASPECT = 360 / 142                     # chart width : height = longitude span : latitude span (same projection as the app)
 MAP_W = 30.0
 
@@ -549,7 +621,7 @@ def map_data(wb, kind):
         ws[f"J{r}"] = f'=IF({sx("C")}="","",{sx("C")}&"  "&{sx("D")})'
         ws[f"K{r}"] = f"={sx('AM')}"
         ws[f"L{r}"] = f"={sx('AL')}"
-        ws[f"M{r}"] = f"={sx('Z')}"
+        ws[f"M{r}"] = f'=IF(RIGHT({sx("Z")},8)="achieved","Level achieved",{sx("Z")})'
         act = f'AND({sx("C")}<>"",{sx("X")}<>"No",{flt})'
         ws[f"N{r}"] = f"=IF(AND({act},ISNUMBER(K{r}),ISNUMBER(L{r})),1,0)"
         ws[f"H{r}"] = f"=IF(AND({act},ISNUMBER(K{r})*ISNUMBER(L{r})=0),1,0)"   # shown plant without a location yet
@@ -673,14 +745,14 @@ def finish(wb, dst, first):
 
 
 # ------------------------------------------------------------------ workbooks
-def regional_workbook(dst, plants, region=None):
+def regional_workbook(dst, plants, region=None, goals=None):
     region = region or A.REGIONS[0]
     nr = 5
     brand = "Regional Manager scorecard"
     badge = f'="✅  Approvals"&IF(MAX({SX("AI")})>0,"   ("&MAX({SX("AI")})&")","")'
     nav = [("My region", "🗺️  My region"), ("Map", "🌍  Map"), ("Plant scorecard", "🏭  Plant scorecard"), ("Approvals", "✅  Approvals"), ("Sites", "📍  Sites"),
            ("Continents & regions", "🧭  My regions"), ("Users & logins", "👥  Users & logins"), ("Settings", "⚙️  Settings"),
-           ("Present", "🖥️  Present"), ("Report to Global", "📤  Report to Global")]
+           ("Level goals", "🎯  Level goals"), ("Present", "🖥️  Present"), ("Report to Global", "📤  Report to Global")]
     wb = Workbook()
     wb.remove(wb.active)
     G = Gauges(wb.create_sheet("Gauge Data"))
@@ -693,6 +765,7 @@ def regional_workbook(dst, plants, region=None):
     regions_sheet(wb, nav, "regional", [region], nr, badge, brand)
     users_sheet(wb, nav, "regional", nr, [None, None, "Regional Manager", "Regional Manager", region[1], None, "Yes"], badge, brand)
     settings_sheet(wb, nav, badge=badge, brand=brand)
+    level_goals_sheet(wb, nav, goals, badge, brand)
     present_page(wb, G, nav, "regional", brand, badge)
     report_global_page(wb, nav, badge, brand)
     lists_sheet(wb, nr, "regional")
@@ -700,13 +773,13 @@ def regional_workbook(dst, plants, region=None):
     finish(wb, dst, "My region")
 
 
-def global_workbook(dst, plants, regions=None, director=(None, None)):
+def global_workbook(dst, plants, regions=None, director=(None, None), goals=None):
     regions = regions or A.REGIONS
     nr = 20
     brand = "Global CI Director scorecard"
     nav = [("Global overview", "🌐  Global overview"), ("Map", "🌍  Map"), ("Continents", "🌎  Continents"), ("Region", "🗺️  Region"), ("Plant scorecard", "🏭  Plant scorecard"),
            ("Sites", "📍  Sites"), ("Continents & regions", "🧭  Continents & regions"), ("Users & logins", "👥  Users & logins"),
-           ("Settings", "⚙️  Settings"), ("Present", "🖥️  Present (CEO view)")]
+           ("Settings", "⚙️  Settings"), ("Level goals", "🎯  Level goals"), ("Present", "🖥️  Present (CEO view)")]
     wb = Workbook()
     wb.remove(wb.active)
     G = Gauges(wb.create_sheet("Gauge Data"))
@@ -720,6 +793,7 @@ def global_workbook(dst, plants, regions=None, director=(None, None)):
     regions_sheet(wb, nav, "global", regions, nr, None, brand)
     users_sheet(wb, nav, "global", nr, [director[0], director[1], "Global CI Director", "Global CI Director", "All", None, "Yes"], None, brand)
     settings_sheet(wb, nav, brand=brand)
+    level_goals_sheet(wb, nav, goals, None, brand)
     present_page(wb, G, nav, "global", brand)
     lists_sheet(wb, nr, "global")
     wb.properties.title = "Global CI Director Scorecard"

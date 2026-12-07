@@ -1,13 +1,27 @@
-GPS Bronze Level Scorecard - three separate Excel files
-=======================================================
+GPS Level Scorecard (Bronze -> Silver -> Gold -> Platinum) - three separate Excel files
+=====================================================================================
 
 One file per login. They are NOT linked: nothing breaks if a file is moved, renamed or e-mailed.
 Information moves by copy/paste of ONE summary row per plant (same columns in every file).
 
+LEVELS
+  Every pillar climbs Bronze -> Silver -> Gold -> Platinum.
+  - A pillar reaches a level when ALL its tasks for that level are Complete AND approved by the
+    Regional Manager, and the level before it is reached.
+  - The PLANT level = the lowest of its 9 pillars. The plant is "working on" the next level.
+  - Pillar numbers in the summary row = level reached + progress to the next level:
+      0.40 = not yet Bronze (40% of Bronze)   1.45 = Bronze reached, 45% of Silver
+      3.00 = Gold reached                      4.00 = Platinum reached
+
 1) CI Manager  -  "CI Manager/CI_Manager_Scorecard_<plant#>_<city>.xlsx"  (one per plant; TEMPLATE for a new plant)
-   - Action items : update Status, Owner, Target date, Notes/Evidence. Status = Complete when done.
-   - My plant     : plant gauge, KPI tiles and 9 pillar gauges (like the app).
-   - Plant info   : plant #, location, region, CI Manager and Regional Manager e-mails, Bronze target.
+   - Action items : every task has a Level (column K). The Bronze checklist is filled in; each pillar has
+                    empty rows for Bronze, Silver, Gold and Platinum tasks - type the task in column C.
+                    Update Status, Owner, Target date, Notes/Evidence. Status = Complete when done.
+   - Pillar goals : NEW. Level ladder (9 pillars x 4 levels, % done, level reached) and a table where you
+                    type each pillar's goal (definition of done) and target date for every level.
+   - My plant     : plant level, progress to the next level, KPI tiles, and 9 pillar gauges
+                    (badge = level reached, gauge = progress to that pillar's next level).
+   - Plant info   : plant #, location, region, e-mails, and a target date for each of the 4 levels.
    - Report       : the yellow summary row. Copy it, or click "Email it to your Regional Manager".
    An item only counts as complete once "Regional Manager approved" = Yes.
 
@@ -15,25 +29,29 @@ Information moves by copy/paste of ONE summary row per plant (same columns in ev
    - Approvals    : plants with completed items waiting for you. Open the plant's CI file, check evidence,
                     set "Regional Manager approved" = Yes. The CI Manager sends you the new row.
    - Sites        : click the plant's Plant # cell > Paste Special > Values (paste the CI Manager's row).
-                    Fill Region / CI Manager / e-mail / Bronze target once.
-   - My region, Map, Plant scorecard, Present : dashboards update by themselves.
-                    Map = every plant as a dot in its status colour (View: Fit to plants / World).
-   - My regions, Users & logins, Settings : set-up pages (the users list is what you send to IT for access).
-   - Report to Global : copy these rows and send them to the Global CI Director
-                    (the Latitude/Longitude block goes on Global Sites > Latitude, same row).
+                    "Level reached" (column AN) is worked out from the pillar numbers.
+   - My region    : region gauge + "Level reached" card (how many plants at each level).
+   - Plant scorecard : plant level, progress to the next level, pillar badges and gauges.
+   - Level goals  : NEW. The standard goal of every pillar at every level - share it with your CI Managers.
+   - Map, Present, My regions, Users & logins, Settings : as before.
+   - Report to Global : copy these rows and send them to the Global CI Director.
 
 3) Global CI Director  -  "Global CI Director/Global_CI_Director_Scorecard.xlsx"
    - Sites        : paste the "Report to Global" rows from each Regional file (Paste Special > Values).
-   - Global overview, Map, Continents, Region, Plant scorecard : company / map / continent / region / plant views.
-   - Continents & regions : add regions, their continent, division and Regional Manager.
-   - Present (CEO view)   : one printable page (Ctrl+P).
+   - Global overview : "Bronze or above" tile (with Silver / Gold / Platinum counts) and a site ranking
+                    sorted by level, then progress.
+   - Level goals  : the company standard goals per pillar and level.
+   - Present (CEO view) : counts of plants at every level + leading sites / needs attention with their level.
+
+Status (progress toward the plant's next level):
+At risk < 34%  |  Progressing 34-66%  |  On track >= 67%  |  "<Level> achieved" = level reached, next level not started.
+Score = (approved + half of (awaiting approval + in progress)) / items of the level the plant is working on.
+
+Old Bronze-only rows still read correctly (all pillars 1.00 = Bronze achieved).
 
 Map locations: Sites > Latitude / Longitude (columns AL-AM). In Google Maps right-click the plant and
-click the two numbers to copy them. The 7 current plants are already filled in.
+click the two numbers to copy them.
 
-Scoring (same as the app): score = (approved + half of (awaiting approval + in progress)) / items.
-At risk < 34%  |  Progressing 34-66%  |  On track >= 67%  |  Bronze achieved = every item approved.
-
-Tip for IT: put each file in a SharePoint/Teams folder that only that role can edit
+Tip: put each file in a SharePoint/Teams folder that only that role can edit
 (CI file -> that plant's CI Manager + its Regional Manager; Regional file -> the RM; Global file -> the Director).
 Yellow cells are inputs; everything else is formulas.

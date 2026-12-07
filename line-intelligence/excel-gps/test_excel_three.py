@@ -80,11 +80,11 @@ def main():
     check("no file links to another file", True)
 
     P = os.path.join(CI, "CI_Manager_Scorecard_1200_Duncanville.xlsx")
-    check("CI Manager pages", visible(P) == ["My plant", "Action items", "Plant info", "Report"], visible(P))
+    check("CI Manager pages", visible(P) == ["My plant", "Action items", "Pillar goals", "Plant info", "Report"], visible(P))
     check("Regional pages", visible(RM) == ["My region", "Map", "Plant scorecard", "Approvals", "Sites", "Continents & regions", "Users & logins",
-                                            "Settings", "Present", "Report to Global"], visible(RM))
+                                            "Settings", "Level goals", "Present", "Report to Global"], visible(RM))
     check("Global pages", visible(GL) == ["Global overview", "Map", "Continents", "Region", "Plant scorecard", "Sites", "Continents & regions",
-                                          "Users & logins", "Settings", "Present"], visible(GL))
+                                          "Users & logins", "Settings", "Level goals", "Present"], visible(GL))
 
     # ===================================================================== fresh files: no errors
     for p in (P, os.path.join(CI, "TEMPLATE_CI_Manager_Scorecard.xlsx"), RM, GL):
@@ -95,7 +95,7 @@ def main():
     # ===================================================================== CI Manager updates action items
     wb = load_workbook(P)
     t = wb["Action items"]
-    rows = [r for r in range(5, 201) if t[f"C{r}"].value not in (None, "")]
+    rows = [r for r in range(5, 401) if t[f"C{r}"].value not in (None, "")]
     n = len(rows)
     today = dt.datetime.combine(dt.date.today(), dt.time())
     for r in rows[:6]:                                   # 6 complete + approved
@@ -120,7 +120,9 @@ def main():
     row = [R.cell(row=12, column=c).value for c in range(3, 20)]
     check("CI Report row: plant, items, approved, awaiting, in progress, overdue",
           row[0] == 1200 and row[2] == n and row[3:7] == [6, 4, 4, 2], row[:7])
-    check("CI Report row: 9 pillar scores between 0 and 1", all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in row[7:16]), row[7:16])
+    check("CI Report row: 9 pillar values = level + progress (0 … 4)", all(isinstance(x, (int, float)) and 0 <= x <= 4 for x in row[7:16]), row[7:16])
+    check("CI: plant level 'Not yet Bronze', working on Bronze", w["Pillar goals"]["Z4"].value == "Not yet Bronze" and w["Pillar goals"]["Z3"].value == "Bronze",
+          (w["Pillar goals"]["Z4"].value, w["Pillar goals"]["Z3"].value))
     mail = load_workbook(p1)["Report"]["C14"].value
     check("CI Report has an e-mail link to the Regional Manager", isinstance(mail, str) and "mailto:" in mail)
 
@@ -198,6 +200,70 @@ def main():
     w2 = w["Region"]
     check("Global Region page: 7 sites", w2["Z1"].value == 7, w2["Z1"].value)
     check("Global map: 7 plants on the map", w["Map"]["W20"].value == 7, w["Map"]["W20"].value)
+
+    # ===================================================================== levels: Bronze -> Silver -> Gold -> Platinum
+    wb = load_workbook(P)
+    t = wb["Action items"]
+    allr = [r for r in range(5, 401) if t[f"A{r}"].value]
+    lev = lambda r: t[f"K{r}"].value
+    check("Action items: every row has a Level (Bronze rows hold the checklist)", all(lev(r) in ("Bronze", "Silver", "Gold", "Platinum") for r in allr)
+          and all(lev(r) == "Bronze" for r in rows), {lev(r) for r in allr})
+    for r in rows:                                                      # whole Bronze checklist approved
+        t[f"D{r}"], t[f"H{r}"] = "Complete", "Yes"
+    spare = lambda code, lv_: [r for r in allr if t[f"A{r}"].value == code and lev(r) == lv_]
+    for code in ("AM", "PM", "FSQ", "EHS", "LEAD", "E&T", "VO", "IM", "SC"):   # one Silver task per pillar
+        r = spare(code, "Silver")[0]
+        t[f"C{r}"], t[f"D{r}"], t[f"H{r}"] = f"{code} silver task", "Complete", "Yes" if code != "SC" else "No"
+    for k, st in enumerate(("Complete", "In progress")):                  # AM: Gold done, Platinum started
+        r = spare("AM", "Gold")[k]
+        t[f"C{r}"], t[f"D{r}"], t[f"H{r}"] = f"AM gold {k}", "Complete", "Yes"
+    r = spare("AM", "Platinum")[0]
+    t[f"C{r}"], t[f"D{r}"] = "AM platinum", "In progress"
+    wb["Pillar goals"]["E28"] = "Silver goal typed by the CI Manager"
+    p4 = tmp("lv.xlsx")
+    wb.save(p4)
+    w = recalc(p4)
+    e = errors(w)
+    check("Levels: no errors", not e, e[:8])
+    PG = w["Pillar goals"]
+    check("Levels: plant = Bronze (SC Silver not approved yet), working on Silver", PG["Z4"].value == "Bronze" and PG["Z3"].value == "Silver",
+          (PG["Z4"].value, PG["Z3"].value))
+    check("Levels: AM reached Gold, SC still Bronze", PG["AJ12"].value == "Gold" and PG["AJ20"].value == "Bronze", (PG["AJ12"].value, PG["AJ20"].value))
+    check("Levels: AM value 3.5 (Gold + half of Platinum)", abs(PG["AE12"].value - 3.5) < 1e-9, PG["AE12"].value)
+    check("Levels: typed goal shows as AM's next goal… (AM is past Silver)", "Platinum" in PG["P12"].value, PG["P12"].value)
+    M = w["My plant"]
+    check("Levels: My plant counts the Silver tasks (9 items, 8 approved)", M["Z1"].value == 9 and M["Z3"].value == 8, (M["Z1"].value, M["Z3"].value))
+    R = w["Report"]
+    lrow = [R.cell(row=12, column=c).value for c in range(3, 20)]
+    check("Levels: Report pillars = level + progress (AM 3.5, PM 2, SC 1.5)", abs(lrow[7] - 3.5) < 1e-9 and lrow[8] == 2 and abs(lrow[15] - 1.5) < 1e-9, lrow[7:16])
+    wb = load_workbook(RM)
+    S = wb["Sites"]
+    r = site_row(S, 1200)
+    for k, v in enumerate(lrow):
+        S.cell(row=r, column=3 + k, value=v)
+    wb["Plant scorecard"]["C6"] = 1200
+    p5 = tmp("rmlv.xlsx")
+    wb.save(p5)
+    w = recalc(p5)
+    check("Levels Regional: no errors", not errors(w), errors(w)[:8])
+    S = w["Sites"]
+    check("Levels Regional Sites: level Bronze, status toward Silver", S[f"AN{r}"].value == "Bronze" and S[f"Z{r}"].value == "On track", (S[f"AN{r}"].value, S[f"Z{r}"].value))
+    G = w["My region"]
+    check("Levels Regional: level counts (1 Bronze, 6 not yet)", G["Z12"].value == 1 and G["Z11"].value == 6, [G[f"Z{k}"].value for k in range(11, 16)])
+    PS = w["Plant scorecard"]
+    check("Levels Plant scorecard: AM badge Gold, 50% to Platinum", PS["AE20"].value == "Gold" and abs(PS["AA20"].value - 0.5) < 1e-9, (PS["AE20"].value, PS["AA20"].value))
+    check("Levels Plant scorecard: plant level Bronze", PS["Z11"].value == "Bronze", PS["Z11"].value)
+    old = list(row)                                                     # an old Bronze-only report (pillars 0..1) still reads right
+    old[3], old[7:16] = old[2], [1] * 9
+    wb = load_workbook(RM)
+    S = wb["Sites"]
+    for k, v in enumerate(old):
+        S.cell(row=r, column=3 + k, value=v)
+    p6 = tmp("rmold.xlsx")
+    wb.save(p6)
+    w = recalc(p6)
+    check("Old Bronze-only row: Bronze achieved", w["Sites"][f"Z{r}"].value == "Bronze achieved" and w["Sites"][f"AN{r}"].value == "Bronze",
+          (w["Sites"][f"Z{r}"].value, w["Sites"][f"AN{r}"].value))
 
     print(f"\n{sum(RES)}/{len(RES)} passed")
     sys.exit(0 if all(RES) else 1)

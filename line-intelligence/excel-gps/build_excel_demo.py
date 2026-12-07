@@ -71,8 +71,16 @@ FIRST = ["Avery", "Blair", "Cameron", "Devon", "Emery", "Finley", "Harper", "Ind
          "Noel", "Oakley", "Parker", "Reese", "Sawyer", "Tatum", "Rowan", "Skyler"]
 LAST = ["Adams", "Bennett", "Chen", "Diaz", "Evans", "Fischer", "Garcia", "Hughes", "Ito", "Jansen", "Kowalski", "Lopez",
         "Martin", "Nguyen", "Okafor", "Patel", "Rossi", "Silva", "Tremblay", "Weber"]
-# readiness mix: every status appears (a few plants at Bronze, some at risk)
-LEVELS = [1.0, 0.85, 0.7, 0.55, 0.4, 0.25, 0.12, 0.95, 0.62, 0.33, 0.78, 0.18]
+# level mix (level reached + progress to the next): every level and every status appears
+LEVELS = [2.6, 0.85, 0.7, 1.55, 0.4, 0.25, 4.0, 0.95, 1.0, 0.33, 3.4, 0.18, 1.8, 0.62, 2.0, 0.12]
+TASKS = {"Silver": ["Standard work audited monthly – 3 months in a row", "Pillar KPIs on target for 3 months", "Visual controls sustained and owned by operators"],
+         "Gold": ["Zero repeat losses for 6 months", "Best practice shared with 2 other plants", "Kaizen results replicated on all lines"],
+         "Platinum": ["Benchmark result held for 12 months", "Plant coaches another plant on this pillar", "Self-run audits with no findings for 12 months"]}
+GOALS = {"Bronze": "Foundation: GPS Bronze checklist complete and approved",
+         "Silver": "Sustain: standards audited and KPIs on target for 3 months",
+         "Gold": "Improve: zero repeat losses, best practice shared across plants",
+         "Platinum": "World class: benchmark held 12 months, plant coaches others"}
+LEVEL_MONTHS = (0, 9, 18, 30)            # level target dates after the Bronze target
 NOTES = ["SOP signed off – on SharePoint", "Photos + checklist attached", "Audit record in QMS", "Training matrix updated",
          "Standard work posted on line", "CIL board in place"]
 
@@ -93,16 +101,34 @@ def plants_by_region():
     return out
 
 
-def filler(level, seed, today):
+def filler(prog, seed, today):
+    """prog = level reached + progress to the next (e.g. 1.55 = Bronze reached, Silver 55% done)."""
     rnd = random.Random(seed)
+    reached = int(prog)
+    # tasks exist for every reached level and the next one (none for the next when the level was just reached)
+    top = min(3, reached if prog != reached else reached - 1)
 
     def fill(t):
-        for r in range(A.bps.FIRST, A.bps.LAST + 1):
+        used = {}
+        for r in range(A.bps.FIRST, A.CI_LAST + 1):
+            lv = t[f"K{r}"].value
+            if lv in TASKS and t[f"C{r}"].value in (None, ""):
+                key = (t[f"A{r}"].value, lv)
+                n = used.get(key, 0)
+                if A.LEVELS.index(lv) <= top and n < len(TASKS[lv]):
+                    t[f"C{r}"] = TASKS[lv][n]
+                    used[key] = n + 1
+        for r in range(A.bps.FIRST, A.CI_LAST + 1):
             if t[f"C{r}"].value in (None, "") or not str(t[f"C{r}"].value).strip():
                 continue
+            li = A.LEVELS.index(t[f"K{r}"].value) if t[f"K{r}"].value in A.LEVELS else 0
+            level = 1.0 if li < reached else (prog - reached if li == reached else -1)
             x = rnd.random()
             owner = f"{rnd.choice(FIRST)} {rnd.choice(LAST)}"
-            if level >= 1 or x < level * 0.8:
+            if level < 0:
+                t[f"D{r}"] = "Not started"
+                t[f"F{r}"] = today + dt.timedelta(days=rnd.randint(120, 500))
+            elif level >= 1 or x < level * 0.8:
                 t[f"D{r}"], t[f"H{r}"] = "Complete", "Yes" if level >= 1 or rnd.random() < 0.85 else "No"
                 t[f"F{r}"] = today - dt.timedelta(days=rnd.randint(5, 120))
                 t[f"G{r}"] = rnd.choice(NOTES)
@@ -115,6 +141,11 @@ def filler(level, seed, today):
             t[f"E{r}"] = owner
             t[f"F{r}"].number_format = "mm/dd/yyyy"
     return fill
+
+
+def add_months(d, m):
+    y, mo = divmod(d.month - 1 + m, 12)
+    return d.replace(year=d.year + y, month=mo + 1)
 
 
 def recalc_reports(paths, tmp):
@@ -148,11 +179,14 @@ def main(src, out):
     for ri, (cont, reg, div, rm, area) in enumerate(REGIONS):
         for pi, p in enumerate(by_reg[reg]):
             ci = f"{FIRST[(ri * 4 + pi) % 20]} {LAST[(ri * 7 + pi * 3) % 20]}"
-            p.update(ci=ci, email=slug_email(ci), target=dt.datetime(2027, 3 + (ri * 4 + pi) % 9, 28),
-                     level=LEVELS[k % len(LEVELS)], region=reg)
+            bronze = dt.datetime(2027, 3 + (ri * 4 + pi) % 9, 28)
+            tg = [add_months(bronze, m) for m in LEVEL_MONTHS]
+            lvl = LEVELS[k % len(LEVELS)]
+            p.update(ci=ci, email=slug_email(ci), target=tg[min(int(lvl), 3)], level=lvl, region=reg)
             path = os.path.join(dirs["ci"], f"CI_Manager_Scorecard_{p['number']}_{A.slug(p['location'])}.xlsx")
             info = {"number": p["number"], "location": p["location"], "region": reg, "manager": p["manager"] or f"{FIRST[k % 20]} {LAST[(k + 5) % 20]}",
-                    "ci": ci, "ci_email": p["email"], "rm": rm, "rm_email": slug_email(rm), "target": p["target"]}
+                    "ci": ci, "ci_email": p["email"], "rm": rm, "rm_email": slug_email(rm), "target": tg[0],
+                    "target_silver": tg[1], "target_gold": tg[2], "target_platinum": tg[3], "goals": GOALS}
             A.plant_file(src, path, info, fill=filler(p["level"], p["number"], today))
             p["file"] = path
             files.append(path)
@@ -171,8 +205,8 @@ def main(src, out):
     for cont, reg, div, rm, area in REGIONS:
         pts = [plant_tuple(p) for p in by_reg[reg]]
         all_plants += pts
-        T.regional_workbook(os.path.join(dirs["rm"], f"Regional_Manager_Scorecard_{A.slug(reg)}.xlsx"), pts, reg_rec[reg])
-    T.global_workbook(os.path.join(dirs["gl"], "Global_CI_Director_Scorecard.xlsx"), all_plants, [reg_rec[r[1]] for r in REGIONS], DIRECTOR)
+        T.regional_workbook(os.path.join(dirs["rm"], f"Regional_Manager_Scorecard_{A.slug(reg)}.xlsx"), pts, reg_rec[reg], goals=GOALS)
+    T.global_workbook(os.path.join(dirs["gl"], "Global_CI_Director_Scorecard.xlsx"), all_plants, [reg_rec[r[1]] for r in REGIONS], DIRECTOR, goals=GOALS)
     print(f"wrote {root}: {len(files)} CI Manager files, {len(REGIONS)} Regional files, 1 Global file")
 
 

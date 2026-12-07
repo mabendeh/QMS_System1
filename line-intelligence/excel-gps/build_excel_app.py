@@ -51,6 +51,11 @@ DIVISIONS = ["Dry Mix / Frozen", "Tortilla", "North America Bakery & PDC", "Euro
 REGIONS = [("North America", "Region 1", "", "", "", "")]   # continent, region, division, RM name, RM email, area
 ROLES = ["Global CI Director", "Regional Manager", "CI Manager", "Pillar Lead"]
 APPROVED_HDR = "Regional Manager approved"
+LEVELS = ["Bronze", "Silver", "Gold", "Platinum"]
+LEVEL0 = "Not yet Bronze"
+# level badge colours (fill, text)
+LEVEL_COL = {"Bronze": ("F4E6D8", "A8662F"), "Silver": ("ECEFF3", "5B6573"), "Gold": ("FBF1D9", "9A7224"), "Platinum": ("E1F2F4", "2E7D8C")}
+LEVEL_F = lambda n: f'CHOOSE(({n})+1,"{LEVEL0}","Bronze","Silver","Gold","Platinum")'    # 0..4 -> level name
 
 # ------------------------------------------------------------------ sizes
 NS, NR, NU, NL = 60, 20, 20, 10            # sites, regions, extra users, list rows (continents / divisions)
@@ -120,8 +125,10 @@ def score(items, appr, wait, ip):
 
 
 def pill_cf(ws, rng):
-    for text, f_, c in (("Bronze achieved", GOLD_S, GOLD), ("At risk", RED_S, RED), ("Progressing", AMBER_S, "9A6700"),
-                        ("On track", GREEN_S, GREEN), ("No items", NONE_S, MUTED), ("No data", NONE_S, MUTED), ("No plants", NONE_S, MUTED)):
+    for text, f_, c in ((("Bronze achieved", GOLD_S, GOLD), ("At risk", RED_S, RED), ("Progressing", AMBER_S, "9A6700"),
+                        ("On track", GREEN_S, GREEN), ("No items", NONE_S, MUTED), ("No data", NONE_S, MUTED), ("No plants", NONE_S, MUTED),
+                        (LEVEL0, NONE_S, MUTED))
+                       + tuple((f"{lv} achieved", *LEVEL_COL[lv]) for lv in LEVELS[1:]) + tuple((lv, *LEVEL_COL[lv]) for lv in LEVELS)):
         ws.conditional_formatting.add(rng, CellIsRule(operator="equal", formula=[f'"{text}"'], fill=fl(f_), font=Font(name=FONT, color="FF" + c, bold=True)))
 
 
@@ -150,9 +157,11 @@ class Gauges:
         ws[f"A{g}"] = f"={score_f}"
         ws[f"I{g}"] = f"={status_f}"
         bl = f"OR({blank_f},A{g}=\"\")"
-        for col, st in zip("BCDE", ("At risk", "Progressing", "On track", "Bronze achieved")):
+        for col, st in zip("BCD", ("At risk", "Progressing", "On track")):
             ws[f"{col}{g}"] = f'=IF({bl},"",IF(I{g}="{st}",A{g},0))'
-        ws[f"F{g}"] = f'=IF({bl},"",IF(I{g}="Bronze achieved",0,1-A{g}))'
+        done = f'RIGHT(I{g},8)="achieved"'                     # Bronze / Silver / Gold / Platinum achieved = full gold arc
+        ws[f"E{g}"] = f'=IF({bl},"",IF({done},1,0))'
+        ws[f"F{g}"] = f'=IF({bl},"",IF({done},0,1-A{g}))'
         ws[f"G{g}"] = f'=IF({bl},"",1)'
         ch = DoughnutChart(holeSize=68, firstSliceAng=270)
         s = Series(Reference(ws, min_col=2, max_col=7, min_row=g, max_row=g))
@@ -810,7 +819,7 @@ def region_page(wb, G):
     pill_cf(ws, f"U{r}")
 
 
-def plant_page_common(ws, G, cnt, info, sheet, first_row=8):
+def plant_page_common(ws, G, cnt, info, sheet, first_row=8, levels=None):
     """Plant scorecard body shared by the roll-up page and the plant file. cnt(pillar, extra) -> COUNTIFS formula text.
     info: dict of formulas: location, region, division, manager, ci, ci_email, rm, rm_email, target."""
     # helper totals Z1.. and pillar helpers Z20..
@@ -829,20 +838,29 @@ def plant_page_common(ws, G, cnt, info, sheet, first_row=8):
         ws[f"Z{k + 1}"] = f"=SUM({col}20:{col}28)"
     ws["Z6"] = f"={score('Z1', 'Z3', '(Z2-Z3)', 'Z4')}"
     ws["Z7"] = "=" + status("Z1", "Z3", "Z6", "No data")
+    if levels:                      # levels: dict(plant=level 0..4, work=working level name, pillar=lambda k: (score, status, level name, items, approved, next))
+        ws["Z7"] = f'=IF({levels["plant"]}=4,"Platinum achieved",IF(Z1=0,"No items",IF(Z3=Z1,"On track",{status("Z1", "Z3", "Z6")})))'
     ws["Z8"] = f'=IF({info["target"]}="","",{info["target"]}-TODAY())'
     for c in range(26, 34):
         ws.column_dimensions[L(c)].hidden = True
     S = f"'{sheet}'!"
     r0 = first_row
-    gauge_card(G, ws, r0, 3, 6, 15, f"{S}$Z$6", f"{S}$Z$7", "Plant readiness", '=Z3&" of "&Z1&" items approved"', size=7.2, pct=26)
+    big = '="Progress to "&' + levels["work"] if levels else "Plant readiness"
+    gauge_card(G, ws, r0, 3, 6, 15, f"{S}$Z$6", f"{S}$Z$7", big, '=Z3&" of "&Z1&" items approved"', size=7.2, pct=26)
     put(ws, f"C{r0 + 12}", "=Z7", sz=9, b=True, fill=WHITE, h="center")
     merge(ws, r0 + 12, 3, 8)
     pill_cf(ws, f"C{r0 + 12}")
+    if levels:
+        put(ws, f"C{r0 + 13}", f'="Level reached: "&{LEVEL_F(levels["plant"])}', sz=10, b=True, fill=WHITE, h="center", color=BRAND)
+        merge(ws, r0 + 13, 3, 8)
+    tlab = "Target date" if levels else "Bronze target"
+    tsub = ('=IF(Z8="","set it in Plant info",IF(Z8<0,-Z8&" days late",Z8&" days to go"))' if not levels else
+            f'={levels["work"]}&IF(Z8="",": set it in Plant info",IF(Z8<0,": "&-Z8&" days late",": "&Z8&" days to go"))')
     tiles = [("Awaiting RM approval", "=Z2-Z3", "completed, not yet approved", "9A6700"), ("In progress", "=Z4", None, INK),
              ("Overdue", "=Z5", "past target date", RED),
-             ("Bronze target", f'=IF({info["target"]}="","Not set",{info["target"]})', '=IF(Z8="","set it in Plant info",IF(Z8<0,-Z8&" days late",Z8&" days to go"))', INK)]
+             (tlab, f'=IF({info["target"]}="","Not set",{info["target"]})', tsub, INK)]
     for k, (lab, val, sub, col) in enumerate(tiles):
-        kpi(ws, r0 + (k // 2) * 5, 10 + (k % 2) * 5, lab, val, sub, cols=5, color=col, fmt="mmm d, yyyy" if lab == "Bronze target" else None)
+        kpi(ws, r0 + (k // 2) * 5, 10 + (k % 2) * 5, lab, val, sub, cols=5, color=col, fmt="mmm d, yyyy" if lab == tlab else None)
     # plant team
     card(ws, r0, 21, r0 + 9, LASTCOL)
     put(ws, f"U{r0}", "  PLANT TEAM", sz=8, b=True, color=MUTED, fill=WHITE, v="bottom")
@@ -855,11 +873,16 @@ def plant_page_common(ws, G, cnt, info, sheet, first_row=8):
             put(ws, f"U{r + 2}", f'="  "&{em}', sz=8, color=BLUE, fill=WHITE)
     # pillar gauges
     top = r0 + 16
-    section(ws, top, "Pillars", "click Action items to update")
+    section(ws, top, "Pillars", "each pillar climbs Bronze → Silver → Gold → Platinum · details on Pillar goals" if levels else "click Action items to update")
     for k, code in enumerate(codes):
         c = 3 + (k % 5) * 4
         r = top + 1 + (k // 5) * 13
         rr = 20 + k
+        if levels:
+            sc, st, lvn, it, ap, nx = levels["pillar"](k)
+            gauge_card(G, ws, r, c, 4, 12, sc, st, f'=Z{rr}&IF({lvn}="Platinum",""," → "&{nx})', f'=IF({lvn}="Platinum","all levels done",{ap}&" of "&{it}&" approved")',
+                       pill=f"={lvn}")
+            continue
         gauge_card(G, ws, r, c, 4, 12, f"{S}$AF${rr}", f"{S}$AG${rr}", f'=Z{rr}&IF(INDEX(Settings!$O$6:$O$14,{k + 1})="",""," · "&INDEX(Settings!$O$6:$O$14,{k + 1}))'
                    if sheet != "My plant" else f"=Z{rr}", f'=AC{rr}&" of "&AA{rr}&" approved"', pill=f"=AG{rr}")
     return top + 27
@@ -963,21 +986,123 @@ PNAV = [("My plant", "🏭  My plant"), ("Action items", "📋  Action items"), 
 SUMMARY_HEAD = ["Plant #", "Location", "Items", "Approved", "Awaiting approval", "In progress", "Overdue", "AM", "PM", "FSQ", "EHS", "LEAD", "E&T", "VO", "IM", "SC", "Updated"]
 
 
-def plant_file(src, dst, info, fill=None):
+CI_LAST = 400                     # last Action items row in the CI Manager file (levels need more rows)
+LNAV = PNAV[:2] + [("Pillar goals", "🎯  Pillar goals")] + PNAV[2:]
+DEFAULT_GOALS = {"Bronze": "GPS Bronze checklist: every item complete and approved by the Regional Manager"}
+
+
+def pillar_goals_page(wb, nav, T, goals=None):
+    """Pillar × level goals (Bronze → Silver → Gold → Platinum) with live progress from Action items.
+    Hidden: Z1 plant level 0..4 · Z2 working level 1..4 · Z3 working level name · Z4 plant level name.
+    Ladder rows 12..20: AB level 0..4 · AC next 1..4 · AD next score · AE value (level + next score) · AF next status · AG next name ·
+    AH next items · AI next approved · AJ level name. Goal rows 24..59 (pillar k, level j = 24 + 4k + j): Z achieved · AA achieved in order."""
+    goals = goals or {}
+    ws = page(wb, "Pillar goals", nav, rows=62, who=False, brand="CI Manager · plant scorecard")
+    title(ws, "🎯  Pillar goals", "Each pillar climbs Bronze → Silver → Gold → Platinum. A level is reached when all its items are approved and the level "
+                               "before it is reached. The plant level = the lowest pillar level.")
+    codes = [p for p, _ in PILLARS]
+    G0 = 24
+    for k, code in enumerate(codes):
+        for j, lv in enumerate(LEVELS):
+            r = G0 + 4 * k + j
+            shade = WHITE if k % 2 == 0 else "F9FAFB"
+            c = lambda extra: ("COUNTIFS(" + T("A") + f',$C${r},' + T("C") + ',"<>",' + T("K") + f',$D${r}' +
+                               extra.replace("{S}", T("D")).replace("{A}", T("H")).replace("{O}", T("J") + ',"Overdue"') + ")")
+            put(ws, f"C{r}", code, b=True, fill=shade, border=UNDER, h="center")
+            put(ws, f"D{r}", lv, b=True, fill=shade, border=UNDER, h="center")
+            g = goals.get((code, lv)) or goals.get(lv) or DEFAULT_GOALS.get(lv)
+            put(ws, f"E{r}", g, fill=INPUT, border=BOX, wrap=True, sz=9)
+            merge(ws, r, 5, 12)
+            put(ws, f"M{r}", goals.get((code, lv, "date")), fill=INPUT, border=BOX, h="center", fmt="mm/dd/yyyy")
+            merge(ws, r, 13, 14)
+            w = dict(fill=shade, border=UNDER, h="center")
+            put(ws, f"O{r}", "=" + c(""), **w)
+            put(ws, f"P{r}", "=" + c(',{S},"Complete",{A},"Yes"'), **w)
+            put(ws, f"Q{r}", "=" + c(',{S},"Complete"') + f"-P{r}", **w)
+            put(ws, f"R{r}", "=" + c(',{S},"In progress"'), **w)
+            put(ws, f"S{r}", "=" + c(",{O}"), color=RED, **w)
+            put(ws, f"T{r}", f"={score(f'O{r}', f'P{r}', f'Q{r}', f'R{r}')}", fmt="0%", b=True, **w)
+            put(ws, f"U{r}", f'=IF(AA{r}=1,"{lv} achieved",IF(O{r}=0,"No items",IF(P{r}=O{r},"On track",IF(T{r}>=0.67,"On track",IF(T{r}>=0.34,"Progressing","At risk")))))',
+                sz=9, b=True, **w)
+            merge(ws, r, 21, 24)
+            ws[f"Z{r}"] = f"=IF(AND(O{r}>0,P{r}=O{r}),1,0)"
+            ws[f"AA{r}"] = f"=Z{r}" if j == 0 else f"=Z{r}*AA{r - 1}"
+            ws.row_dimensions[r].height = 26
+        rr = 12 + k
+        rows = f"{G0 + 4 * k}:{G0 + 4 * k + 3}"
+        rg = lambda col: f"${col}${G0 + 4 * k}:${col}${G0 + 4 * k + 3}"
+        ws[f"AB{rr}"] = f"=SUM({rg('AA')})"
+        ws[f"AC{rr}"] = f"=MIN(AB{rr}+1,4)"
+        ws[f"AD{rr}"] = f"=IF(AB{rr}=4,1,INDEX({rg('T')},AC{rr}))"
+        ws[f"AE{rr}"] = f"=IF(AB{rr}=4,4,AB{rr}+MIN(AD{rr},0.99))"
+        ws[f"AF{rr}"] = f'=IF(AB{rr}=4,"Platinum achieved",INDEX({rg("U")},AC{rr}))'
+        ws[f"AG{rr}"] = f"=INDEX({rg('D')},AC{rr})"
+        ws[f"AH{rr}"] = f"=INDEX({rg('O')},AC{rr})"
+        ws[f"AI{rr}"] = f"=INDEX({rg('P')},AC{rr})"
+        ws[f"AJ{rr}"] = "=" + LEVEL_F(f"AB{rr}")
+        # ladder row
+        name = PILLARS[k][1]
+        put(ws, f"C{rr}", f"{code}" + (f" · {name}" if name else ""), b=True, fill=WHITE, border=UNDER)
+        merge(ws, rr, 3, 5)
+        put(ws, f"F{rr}", f"=AJ{rr}", sz=9, b=True, fill=WHITE, border=UNDER, h="center")
+        merge(ws, rr, 6, 7)
+        for j in range(4):
+            col = 8 + 2 * j
+            src = G0 + 4 * k + j
+            put(ws, f"{L(col)}{rr}", f'=IF(O{src}=0,"–",T{src})', fill=WHITE, border=UNDER, h="center", fmt="0%", b=True)
+            merge(ws, rr, col, col + 1)
+        put(ws, f"P{rr}", f'=IF(AB{rr}=4,"🏆 All levels achieved",AG{rr}&": "&IF(INDEX({rg("E")},AC{rr})="","(type the goal below)",INDEX({rg("E")},AC{rr})))',
+            sz=9, fill=WHITE, border=UNDER)
+        merge(ws, rr, 16, 24)
+        ws.row_dimensions[rr].height = 22
+    ws["Z1"] = "=MIN(AB12:AB20)"
+    ws["Z2"] = "=MIN(Z1+1,4)"
+    ws["Z3"] = '=CHOOSE(Z2,"Bronze","Silver","Gold","Platinum")'
+    ws["Z4"] = "=" + LEVEL_F("Z1")
+    for c in range(26, 37):
+        ws.column_dimensions[L(c)].hidden = True
+    # top tiles
+    kpi(ws, 5, 3, "Plant level", "=Z4", "lowest level of the 9 pillars", cols=5, color=BRAND)
+    kpi(ws, 5, 8, "Working on", '=IF(Z1=4,"Done 🏆",Z3)', '=IF(Z1=4,"Platinum reached",COUNTIF(AB12:AB20,">="&Z2)&" of 9 pillars already there")', cols=5)
+    kpi(ws, 5, 13, "Progress", "='My plant'!$Z$6", "='My plant'!$Z$3&\" of \"&'My plant'!$Z$1&\" items approved\"", cols=5, fmt="0%")
+    kpi(ws, 5, 18, "Target date", "=IF(INDEX('Plant info'!$D$14:$D$17,Z2)=\"\",\"Not set\",INDEX('Plant info'!$D$14:$D$17,Z2))", "set the 4 level dates in Plant info",
+        cols=5, fmt="mmm d, yyyy")
+    pct_cf(ws, "M6")
+    section(ws, 10, "Level ladder", "% = progress of each level · gold = level reached")
+    card(ws, 11, 3, 20, LASTCOL)
+    table_head(ws, 11, 3, [("Pillar", 3), ("Level reached", 2), ("Bronze", 2), ("Silver", 2), ("Gold", 2), ("Platinum", 2), ("Next goal", 9)])
+    pill_cf(ws, "F12:F20")
+    pct_cf(ws, "H12:O20")
+    section(ws, 22, "Goals by level", "type each pillar's goal (definition of done) and target date · add the tasks on Action items with the same Level")
+    card(ws, 23, 3, G0 + 35, LASTCOL)
+    table_head(ws, 23, 3, [("Pillar", 1), ("Level", 1), ("Goal / definition of done", 8), ("Target date", 2), ("Items", 1), ("Approved", 1),
+                           ("Awaiting", 1), ("In progress", 1), ("Overdue", 1), ("Progress", 1), ("Status", 4)])
+    pill_cf(ws, f"U{G0}:U{G0 + 35}")
+    pill_cf(ws, f"D{G0}:D{G0 + 35}")
+    pct_cf(ws, f"T{G0}:T{G0 + 35}")
+    ws.freeze_panes = "C1"
+    return ws
+
+
+def plant_file(src, dst, info, fill=None, levels=True):
     wb = load_workbook(src)
-    bps.build_tracker(wb["Tracker"])
+    last = CI_LAST if levels else bps.LAST
+    nc = 11 if levels else 10
+    bps.build_tracker(wb["Tracker"], levels=LEVELS if levels else None, last=last)
     wb.remove(wb["Dashboard"])
     wb.remove(wb["Gauge Data"])
     t = wb["Tracker"]
     t.title = "Action items"
-    t["A1"] = "📋  Action items – GPS Bronze level"
+    t["A1"] = "📋  Action items – GPS levels Bronze → Silver → Gold → Platinum" if levels else "📋  Action items – GPS Bronze level"
     t["A1"].font = F(16, True, INK)
     t["H4"] = APPROVED_HDR
     t["A2"] = ("CI Manager: update Status (dropdown), Owner, Target date and Notes / Evidence. When an item is done set Status = Complete. "
                f"Regional Manager: check the evidence and set '{APPROVED_HDR}' = Yes – only then it counts as complete. "
-               "New tasks: type them in the empty rows at the end of each pillar. Do not rename sheets or move columns (My plant and Report read them).")
+               + ("Every pillar has empty rows for Bronze, Silver, Gold and Platinum tasks (column K = Level): type the task in column C. "
+                  if levels else "New tasks: type them in the empty rows at the end of each pillar. ")
+               + "Do not rename sheets or move columns (My plant and Report read them).")
     t["A2"].font = F(9, False, MUTED)
-    for c in range(1, 11):
+    for c in range(1, nc + 1):
         h = t.cell(row=4, column=c)
         h.fill = fl(NAVY)
         h.font = F(10, True, WHITE)
@@ -986,62 +1111,84 @@ def plant_file(src, dst, info, fill=None):
     t["A3"] = "‹ Back to My plant"
     t["A3"].font = F(10, True, BLUE, u="single")
     link(t["A3"], "My plant")
-    for r in range(bps.FIRST, bps.LAST + 1):
+    for r in range(bps.FIRST, last + 1):
         t[f"I{r}"] = f'=IF(C{r}="","",IF(AND(D{r}="Complete",H{r}="Yes"),1,IF(OR(D{r}="Complete",D{r}="In progress"),0.5,0)))'
-        for c in range(1, 11):
+        for c in range(1, nc + 1):
             cell = t.cell(row=r, column=c)
             cell.font = Font(name=FONT, size=cell.font.size or 10, bold=cell.font.bold, italic=cell.font.italic, color=cell.font.color)
     if fill:
         fill(t)                                  # demo data: statuses, owners, dates, approvals
     t.sheet_properties.tabColor = BLUE
+    nav = LNAV if levels else PNAV
     # gauge helper
     gd = wb.create_sheet("Gauge Data")
     G = Gauges(gd)
     # plant info page
-    pi = page(wb, "Plant info", PNAV, rows=30, who=False, brand="CI Manager · plant scorecard")
+    pi = page(wb, "Plant info", nav, rows=30, who=False, brand="CI Manager · plant scorecard")
     title(pi, "🪪  Plant info", "Plant # must match the Sites page of the Regional Manager scorecard. File name: CI_Manager_Scorecard_<plant#>_<city>.xlsx")
-    card(pi, 5, 3, 15, 14)
     fields = [("Plant #", "number"), ("Location", "location"), ("Region", "region"), ("Plant manager", "manager"), ("CI Manager", "ci"),
               ("CI Manager email", "ci_email"), ("Regional Manager", "rm"), ("Regional Manager email", "rm_email"), ("Bronze target date", "target")]
+    if levels:
+        fields += [("Silver target date", "target_silver"), ("Gold target date", "target_gold"), ("Platinum target date", "target_platinum")]
+    card(pi, 5, 3, 6 + len(fields), 14)
     pi.column_dimensions["C"].width = 24
     for k, (label, key) in enumerate(fields):
         r = 6 + k
         put(pi, f"C{r}", "  " + label, sz=9, b=True, color=MUTED, fill=WHITE)
-        put(pi, f"D{r}", info.get(key) or None, fill=INPUT, border=BOX, b=k == 0, fmt="mm/dd/yyyy" if key == "target" else None)
+        put(pi, f"D{r}", info.get(key) or None, fill=INPUT, border=BOX, b=k == 0, fmt="mm/dd/yyyy" if key.startswith("target") else None)
         merge(pi, r, 4, 12)
     wb.defined_names["PlantNumber"] = DefinedName("PlantNumber", attr_text="'Plant info'!$D$6")
-    wb.defined_names["TrackerData"] = DefinedName("TrackerData", attr_text=f"'Action items'!$A$4:$H${bps.LAST}")
+    wb.defined_names["TrackerData"] = DefinedName("TrackerData", attr_text=f"'Action items'!$A$4:${L(nc)}${last}")
+    T = lambda col: f"'Action items'!${col}${bps.FIRST}:${col}${last}"
+    if levels:
+        pillar_goals_page(wb, nav, T, info.get("goals"))
     # my plant
-    ws = page(wb, "My plant", PNAV, rows=60, who=False, brand="CI Manager · plant scorecard")
+    ws = page(wb, "My plant", nav, rows=60, who=False, brand="CI Manager · plant scorecard")
     P = lambda r: f"'Plant info'!$D${r}"
-    put(ws, "A16", f'=IF({P(6)}="","",{P(6)}&" · "&{P(7)})', sz=10, b=True, color="FFFFFF", fill=NAVY2)
-    put(ws, "A17", f'=IF({P(8)}="","",{P(8)})', sz=9, color=SIDE_TXT, fill=NAVY2)
+    put(ws, "A16" if not levels else "A17", f'=IF({P(6)}="","",{P(6)}&" · "&{P(7)})', sz=10, b=True, color="FFFFFF", fill=NAVY2)
+    put(ws, "A17" if not levels else "A18", f'=IF({P(8)}="","",{P(8)})', sz=9, color=SIDE_TXT, fill=NAVY2)
+    PG = "'Pillar goals'!"
     title(ws, f'="🏭  "&IF({P(6)}="","New plant – fill in Plant info",{P(6)}&" · "&{P(7)})',
-          f'={P(8)}&"  ·  Plant manager: "&{P(9)}&"  ·  "&TEXT(TODAY(),"mmmm d, yyyy")')
-    put(ws, "C4", "Complete counts only after Regional Manager approval · Score = (approved + 0.5 × (in progress + awaiting)) ÷ items", sz=9, color=MUTED)
-    T = lambda col: f"'Action items'!${col}${bps.FIRST}:${col}${bps.LAST}"
-    cnt = lambda pil, extra: ("COUNTIFS(" + T("A") + "," + pil + "," + T("C") + ',"<>"' +
+          f'={P(8)}&"  ·  Plant manager: "&{P(9)}&"  ·  "&TEXT(TODAY(),"mmmm d, yyyy")'
+          + (f'&"  ·  Level: "&{PG}$Z$4' if levels else ""))
+    put(ws, "C4", ("Plant level = lowest pillar level · counts below are for the level the plant is working on · " if levels else "")
+        + "Complete counts only after Regional Manager approval · Score = (approved + 0.5 × (in progress + awaiting)) ÷ items", sz=9, color=MUTED)
+    lvf = (f"," + T("K") + f",{PG}$Z$3") if levels else ""
+    cnt = lambda pil, extra: ("COUNTIFS(" + T("A") + "," + pil + "," + T("C") + ',"<>"' + lvf +
                               extra.replace("{S}", T("D")).replace("{A}", T("H")).replace("{O}", T("J") + ',"Overdue"') + ")")
-    inf = {"target": P(14), "manager": P(9), "ci": P(10), "ci_email": P(11), "rm": P(12), "rm_email": P(13), "location": P(7)}
-    plant_page_common(ws, G, cnt, inf, "My plant", first_row=6)
-    rp = page(wb, "Report", PNAV, rows=30, who=False, brand="CI Manager · plant scorecard")
+    tgt = f"INDEX('Plant info'!$D$14:$D$17,{PG}$Z$2)" if levels else P(14)
+    inf = {"target": tgt, "manager": P(9), "ci": P(10), "ci_email": P(11), "rm": P(12), "rm_email": P(13), "location": P(7)}
+    lv = None
+    if levels:
+        lv = {"plant": f"{PG}$Z$1", "work": f"{PG}$Z$3",
+              "pillar": lambda k: tuple(f"{PG}${c}${12 + k}" for c in ("AD", "AF", "AJ", "AH", "AI", "AG"))}
+    plant_page_common(ws, G, cnt, inf, "My plant", first_row=6, levels=lv)
+    rp = page(wb, "Report", nav, rows=30, who=False, brand="CI Manager · plant scorecard")
     title(rp, "📤  Report to Regional", "Send this one row to your Regional Manager (weekly or monthly). No links between files are needed.")
     card(rp, 5, 3, 9, LASTCOL, fill=BLUE_S)
     put(rp, "C5", "  How", sz=10, b=True, fill=BLUE_S)
     put(rp, "C6", "  1  Select the yellow row C12:S12 and copy (Ctrl+C) – or click 'Email it' to send it.", sz=9, fill=BLUE_S)
     put(rp, "C7", "  2  Regional Manager: in the Regional Scorecard › Sites, click this plant's Plant # cell › Paste Special › Values (Ctrl+Alt+V, V).", sz=9, fill=BLUE_S)
     put(rp, "C8", "  The same row format is used by the Regional and the Global scorecard.", sz=9, fill=BLUE_S)
+    if levels:
+        put(rp, "C9", "  Items … Overdue = the level the plant is working on. Pillar columns = level reached + progress to the next "
+                      "(1.45 = Bronze reached, 45% of Silver · 4.00 = Platinum).", sz=9, fill=BLUE_S)
     for k, h in enumerate(SUMMARY_HEAD):
         put(rp, f"{L(3 + k)}11", h.upper(), sz=8, b=True, color=MUTED, fill=WHITE, border=UNDER, wrap=True, v="bottom")
+    pil = [f"={PG}$AE${12 + k}" for k in range(9)] if levels else [f"='My plant'!$AF${20 + k}" for k in range(9)]
     vals = ([f"={P(6)}", f"={P(7)}&\"\"", "='My plant'!$Z$1", "='My plant'!$Z$3", "='My plant'!$Z$2-'My plant'!$Z$3", "='My plant'!$Z$4", "='My plant'!$Z$5"]
-            + [f"='My plant'!$AF${20 + k}" for k in range(9)] + ["=TODAY()"])
+            + pil + ["=TODAY()"])
+    pfmt = "0.00" if levels else "0%"
     for k, v in enumerate(vals):
-        put(rp, f"{L(3 + k)}12", v, fill=INPUT, border=BOX, h="center", b=k == 0, fmt="0%" if 7 <= k <= 15 else ("mm/dd/yyyy" if k == 16 else None))
+        put(rp, f"{L(3 + k)}12", v, fill=INPUT, border=BOX, h="center", b=k == 0, fmt=pfmt if 7 <= k <= 15 else ("mm/dd/yyyy" if k == 16 else None))
     rp.row_dimensions[11].height = 28
     rp.column_dimensions["D"].width = 18
-    body = ('"Plant "&C12&" · "&D12&": "&E12&" items, "&F12&" approved, "&G12&" awaiting approval, "&H12&" in progress, "&I12&" overdue. '
-            'Pillars AM "&TEXT(J12,"0%")&" PM "&TEXT(K12,"0%")&" FSQ "&TEXT(L12,"0%")&" EHS "&TEXT(M12,"0%")&" LEAD "&TEXT(N12,"0%")&" E&T "&TEXT(O12,"0%")&'
-            '" VO "&TEXT(P12,"0%")&" IM "&TEXT(Q12,"0%")&" SC "&TEXT(R12,"0%")')
+    pf = (lambda c: f'TEXT({c},"0.00")') if levels else (lambda c: f'TEXT({c},"0%")')
+    head = (f'"Plant "&C12&" · "&D12&" – level "&{PG}$Z$4&", working on "&{PG}$Z$3&": "' if levels else '"Plant "&C12&" · "&D12&": "')
+    body = (head + '&E12&" items, "&F12&" approved, "&G12&" awaiting approval, "&H12&" in progress, "&I12&" overdue. Pillars'
+            + "".join(f' {code} "&{pf(L(10 + k) + "12")}&"' for k, (code, _) in enumerate(PILLARS)) + '"')
+    if levels:
+        put(rp, "C16", f'="Level reached: "&{PG}$Z$4&"   ·   working on: "&IF({PG}$Z$1=4,"done",{PG}$Z$3)', sz=11, b=True, color=BRAND)
     put(rp, "C14", f'=HYPERLINK("mailto:"&{P(13)}&"?subject="&_xlfn.ENCODEURL("GPS Scorecard "&C12)&"&body="&_xlfn.ENCODEURL({body}),"✉  Email it to your Regional Manager")',
         sz=11, b=True, color="FFFFFF", fill=NAVY)
     merge(rp, 14, 3, 8)
@@ -1049,6 +1196,8 @@ def plant_file(src, dst, info, fill=None):
     gd.sheet_state = "hidden"
     wb.move_sheet("My plant", offset=-wb.index(wb["My plant"]))
     wb.move_sheet("Action items", offset=1 - wb.index(wb["Action items"]))
+    if levels:
+        wb.move_sheet("Pillar goals", offset=2 - wb.index(wb["Pillar goals"]))
     wb.active = 0
     for w in wb.worksheets:
         w.sheet_view.tabSelected = w.title == "My plant"
@@ -1210,8 +1359,8 @@ def main(src, out):
         n = int(num) if str(num).isdigit() else num
         plants.append((n, name, region, mgr, None, None, None, "Yes"))
         plant_file(src, os.path.join(root, "Plant Scorecards", f"Plant_Scorecard_{num}_{slug(name)}.xlsx"),
-                   {"number": n, "location": name, "region": region, "manager": mgr})
-    plant_file(src, os.path.join(root, "TEMPLATE_Plant_Scorecard.xlsx"), {})
+                   {"number": n, "location": name, "region": region, "manager": mgr}, levels=False)
+    plant_file(src, os.path.join(root, "TEMPLATE_Plant_Scorecard.xlsx"), {}, levels=False)
     build_app(os.path.join(root, "GPS_Scorecard.xlsx"), plants)
     with open(os.path.join(root, "GPS_PowerQuery.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(m_query('"PASTE THE SYNCED FOLDER PATH (or the folder name when using a SharePoint site)"',

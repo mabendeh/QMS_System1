@@ -33,7 +33,11 @@ GROUP_TOP = Border(left=thin, right=thin, top=Side(style="medium", color=BROWN),
 F = lambda b=False, color=None, sz=10, i=False: Font(name="Arial", size=sz, bold=b, color=color, italic=i)
 
 
-def build_tracker(ws):
+def build_tracker(ws, levels=None, last=LAST):
+    """levels: e.g. ['Bronze','Silver','Gold','Platinum'] adds column K 'Level' (existing items = first level) and
+    SPARE_ROWS empty rows per pillar for every level. last: last tracker row."""
+    LAST_ = last
+    ncol = 11 if levels else 10
     # read the existing items (rows 5..200, columns A..G) before clearing
     items = {p: [] for p in PILLARS}
     extra = []
@@ -47,8 +51,8 @@ def build_tracker(ws):
         items[p] = [rec for _, rec in items[p]]
     # clear rows and old rules
     ws.unmerge_cells("A2:I2")
-    for r in range(FIRST, LAST + 1):
-        for c in range(1, 11):
+    for r in range(FIRST, LAST_ + 1):
+        for c in range(1, ncol + 1):
             cell = ws.cell(row=r, column=c)
             cell.value = None
     ws.conditional_formatting._cf_rules.clear()
@@ -63,7 +67,7 @@ def build_tracker(ws):
     ws.merge_cells("A2:J2")
     ws.row_dimensions[2].height = 44
     headers = ["Pillar", "Item #", "Action item required", "Status", "Owner", "Target date", "Notes / Evidence",
-               "Lead approved", "Score", "Overdue"]
+               "Lead approved", "Score", "Overdue"] + (["Level"] if levels else [])
     for c, h in enumerate(headers, start=1):
         cell = ws.cell(row=4, column=c, value=h)
         cell.font = F(True, "FFFFFFFF", 11)
@@ -71,22 +75,28 @@ def build_tracker(ws):
         cell.border = BOX
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
-    rows = []  # (pillar, item_no, text, status, owner, target, notes, first_of_group, spare_index)
+    rows = []  # (pillar, item_no, text, status, owner, target, notes, first_of_group, spare_index, level)
+    lv0 = levels[0] if levels else None
     for p in PILLARS:
         recs = items[p]
         for k, (num, text, status, owner, target, notes) in enumerate(recs):
-            rows.append((p, num or f"{p}-{k + 1}", text, status, owner, target, notes, k == 0, None))
+            rows.append((p, num or f"{p}-{k + 1}", text, status, owner, target, notes, k == 0, None, lv0))
         for s in range(SPARE_ROWS):
             n = len(recs) + s + 1
-            rows.append((p, None, None, None, None, None, None, len(recs) == 0 and s == 0, n))
+            rows.append((p, None, None, None, None, None, None, len(recs) == 0 and s == 0, str(n), lv0))
+        for lv in (levels or [])[1:]:
+            for s in range(SPARE_ROWS):
+                rows.append((p, None, None, None, None, None, None, False, f"{lv[0]}{s + 1}", lv))
     for p, rec in extra:  # items with an unknown pillar code are kept at the end
-        rows.append((p, *rec, False, None))
-    assert FIRST + len(rows) - 1 <= LAST, "not enough rows"
+        rows.append((p, *rec, False, None, lv0))
+    assert FIRST + len(rows) - 1 <= LAST_, "not enough rows"
 
-    for k in range(LAST - FIRST + 1):
+    for k in range(LAST_ - FIRST + 1):
         r = FIRST + k
         if k < len(rows):
-            p, num, text, status, owner, target, notes, first, spare = rows[k]
+            p, num, text, status, owner, target, notes, first, spare, lv = rows[k]
+            if levels:
+                ws.cell(row=r, column=11, value=lv)
             ws.cell(row=r, column=1, value=p)
             ws.cell(row=r, column=2, value=num if spare is None else f'=IF(C{r}="","","{p}-{spare}")')
             ws.cell(row=r, column=3, value=text)
@@ -98,23 +108,23 @@ def build_tracker(ws):
             first, spare = False, None
         ws.cell(row=r, column=9, value=f'=IF(C{r}="","",IF(D{r}="Complete",1,IF(D{r}="In progress",0.5,0)))')
         ws.cell(row=r, column=10, value=f'=IF(AND(F{r}<>"",F{r}<TODAY(),D{r}<>"Complete"),"Overdue","")')
-        for c in range(1, 11):
+        for c in range(1, ncol + 1):
             cell = ws.cell(row=r, column=c)
             cell.border = GROUP_TOP if first else BOX
             cell.font = F(c == 1 and k < len(rows) and rows[k][8] is None)
-            shaded = c in (4, 5, 6, 7, 8)
+            shaded = c in (4, 5, 6, 7, 8, 11)
             cell.fill = PatternFill("solid", fgColor=INPUT) if shaded else PatternFill(fill_type=None)
             cell.alignment = Alignment(horizontal={1: "center", 2: "center", 4: "center", 6: "center", 8: "center",
-                                                   9: "center", 10: "center"}.get(c, "left"),
+                                                   9: "center", 10: "center", 11: "center"}.get(c, "left"),
                                        vertical="top", wrap_text=c in (3, 7))
         ws.cell(row=r, column=6).number_format = "mm/dd/yyyy"
         ws.cell(row=r, column=9).number_format = "0%"
         if k < len(rows) and rows[k][8] is not None:   # spare row: muted item number
             ws.cell(row=r, column=2).font = F(color="FF9A928A", i=True)
 
-    rng = lambda col: f"{col}{FIRST}:{col}{LAST}"
+    rng = lambda col: f"{col}{FIRST}:{col}{LAST_}"
     for col, formula in (("A", '"' + ",".join(PILLARS) + '"'), ("D", '"Not started,In progress,Complete"'),
-                         ("H", '"Yes,No"')):
+                         ("H", '"Yes,No"')) + ((("K", '"' + ",".join(levels) + '"'),) if levels else ()):
         dv = DataValidation(type="list", formula1=formula, allow_blank=True)
         dv.add(rng(col))
         ws.add_data_validation(dv)
@@ -135,10 +145,14 @@ def build_tracker(ws):
     # a task typed without a status, or without a pillar code (it would not be counted) is highlighted
     ws.conditional_formatting.add(rng("D"), FormulaRule(formula=[f'AND($C{FIRST}<>"",$D{FIRST}="")'], fill=fill("FFF8E3DF")))
     ws.conditional_formatting.add(rng("A"), FormulaRule(formula=[f'AND($C{FIRST}<>"",$A{FIRST}="")'], fill=fill("FFF8E3DF")))
-    for col, w in (("H", 14), ("I", 9), ("J", 10)):
+    if levels:
+        ws.conditional_formatting.add(rng("K"), FormulaRule(formula=[f'AND($C{FIRST}<>"",$K{FIRST}="")'], fill=fill("FFF8E3DF")))
+        for lv, (bg, fg) in zip(levels, (("FFF4E6D8", "FFA8662F"), ("FFECEFF3", "FF5B6573"), ("FFFBF1D9", "FF9A7224"), ("FFE1F2F4", "FF2E7D8C"))):
+            ws.conditional_formatting.add(rng("K"), CellIsRule(operator="equal", formula=[f'"{lv}"'], fill=fill(bg), font=Font(color=fg, bold=True)))
+    for col, w in (("H", 14), ("I", 9), ("J", 10), ("K", 11)):
         ws.column_dimensions[col].width = w
     ws.freeze_panes = "D5"          # same as the source: Pillar, Item # and Action item stay visible
-    ws.auto_filter.ref = f"A4:J{LAST}"
+    ws.auto_filter.ref = f"A4:{'K' if levels else 'J'}{LAST_}"
     return len(rows), sum(len(v) for v in items.values()) + len(extra)
 
 

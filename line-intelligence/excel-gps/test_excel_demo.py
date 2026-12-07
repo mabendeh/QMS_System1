@@ -30,7 +30,13 @@ check("Global: every region has 4 plants", all(cr[f"I{r}"].value == 4 for r in r
 divs = {O[f"C{r}"].value: O[f"H{r}"].value for r in range(41, 45)}
 check("Global: all 4 divisions have plants", len(divs) == 4 and all((v or 0) > 0 for v in divs.values()), divs)
 sts = {O[f"V{r}"].value for r in range(55, 103)} - {None, ""}
-check("Global: every status appears (At risk … Bronze achieved)", {"At risk", "Progressing", "On track", "Bronze achieved"} <= sts, sts)
+check("Global: every status appears (At risk … achieved)", {"At risk", "Progressing", "On track", "Bronze achieved", "Platinum achieved"} <= sts, sts)
+lv = [O[f"Z{r}"].value for r in range(11, 16)]
+check("Global: plants at every level (Not yet Bronze … Platinum)", all((v or 0) > 0 for v in lv) and sum(lv) == 48, lv)
+lvl = {O[f"T{r}"].value for r in range(55, 103)} - {None, ""}
+check("Global ranking shows the level of each plant", lvl == {"Not yet Bronze", "Bronze", "Silver", "Gold", "Platinum"}, lvl)
+rk = [O[f"T{r}"].value for r in range(55, 103)]
+check("Global ranking: highest level first", rk[0] == "Platinum" and rk[47] == "Not yet Bronze", (rk[0], rk[47]))
 check("Global map: 48 plants on the map", g["Map"]["W20"].value == 48, g["Map"]["W20"].value)
 users = [g["Users & logins"][f"C{r}"].value for r in range(6, 120)]
 check("Global users: director + 12 RMs + 48 CI Managers", len([u for u in users if u]) == 61, len([u for u in users if u]))
@@ -54,5 +60,8 @@ w = X.recalc(os.path.join(CI, "CI_Manager_Scorecard_1200_Duncanville.xlsx"))
 e = X.errors(w)
 R = w["Report"]
 check("CI file 1200: no errors, report matches Global", not e and R["F12"].value == gsum[1200], (e[:3], R["F12"].value, gsum[1200]))
+PG = w["Pillar goals"]
+check("CI file 1200: Pillar goals has the demo goals and a plant level", "Sustain" in (PG["E25"].value or "") and PG["Z4"].value in ("Not yet Bronze", "Bronze", "Silver", "Gold", "Platinum"),
+      (PG["E25"].value, PG["Z4"].value))
 print(f"\n{sum(X.RES)}/{len(X.RES)} passed")
 sys.exit(0 if all(X.RES) else 1)
