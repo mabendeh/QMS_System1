@@ -1,0 +1,15 @@
+/** Locale-aware number formatting: Arabic-Indic digits in Arabic, Western in English. */
+export function formatNumber(locale: string, n: number): string {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-u-nu-arab" : "en-US").format(n);
+}
+
+export function formatMoney(locale: string, usd: number): string {
+  return new Intl.NumberFormat(locale === "ar" ? "ar-u-nu-arab" : "en-US", {
+    style: "currency",
+    currency: "USD",
+    maximumFractionDigits: usd % 1 === 0 ? 0 : 2,
+  }).format(usd);
+}
+
+export const verseHref = (surah: number, ayah: number, word?: number) =>
+  `/quran/${surah}/${ayah}${word ? `?w=${word}` : ""}`;

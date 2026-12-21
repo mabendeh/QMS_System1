@@ -1,0 +1,129 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens — "manuscript study": deep emerald ink, warm ivory paper, restrained gold.
+ * Logical properties (ms-/me-/ps-/pe-, start/end) are used throughout so the same markup
+ * renders natively in RTL (Arabic) and LTR (English).
+ */
+@theme {
+  --color-ink: #10241c;
+  --color-ink-soft: #3a4b43;
+  --color-emerald-950: #08261c;
+  --color-emerald-900: #0c3426;
+  --color-emerald-800: #114632;
+  --color-emerald-700: #17593f;
+  --color-emerald-600: #1f6d4e;
+  --color-emerald-100: #dcebe2;
+  --color-emerald-50: #eef5f0;
+  --color-ivory: #faf6ec;
+  --color-paper: #fffdf7;
+  --color-parchment: #f2ead7;
+  --color-line: #e3d9c2;
+  --color-gold: #b08a3e;
+  --color-gold-soft: #d9c08a;
+  --color-gold-50: #f8f0dc;
+  --color-danger: #9b2c2c;
+
+  --font-quran: var(--font-amiri-quran), "Amiri Quran", serif;
+  --font-arabic: var(--font-plex-arabic), "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-display-en: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-sans-en: var(--font-source-sans), "Source Sans 3", system-ui, sans-serif;
+
+  --radius-card: 1rem;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  -webkit-text-size-adjust: 100%;
+}
+
+html[lang="ar"] body {
+  font-family: var(--font-arabic);
+  line-height: 1.85;
+}
+html[lang="en"] body {
+  font-family: var(--font-sans-en);
+  line-height: 1.65;
+}
+
+/* Headings: serif display in English, the Arabic sans at heavier weight in Arabic. */
+html[lang="en"] .font-display {
+  font-family: var(--font-display-en);
+  letter-spacing: -0.01em;
+}
+html[lang="ar"] .font-display {
+  font-family: var(--font-arabic);
+  font-weight: 700;
+}
+
+/* Component classes live in the components layer so Tailwind utilities (bg-*, text-*) can override them. */
+@layer components {
+/* Quranic text is ALWAYS Arabic, RTL, in the Quranic typeface — in both interface languages. */
+.quran {
+  font-family: var(--font-quran);
+  direction: rtl;
+  line-height: 2.4;
+  font-feature-settings: "kern", "liga", "calt";
+  word-spacing: 0.08em;
+}
+
+/* Arabic snippets embedded in English UI (roots, terms). */
+.ar-inline {
+  font-family: var(--font-arabic);
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+.ayah-mark {
+  font-family: var(--font-quran);
+  color: var(--color-gold);
+  font-size: 0.8em;
+  padding-inline: 0.2em;
+}
+
+.paper {
+  background: var(--color-paper);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+}
+
+.ornament {
+  background-image: radial-gradient(circle at 1px 1px, rgb(176 138 62 / 0.18) 1px, transparent 0);
+  background-size: 18px 18px;
+}
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Reader modes */
+[data-mode] .quran-body {
+  font-size: calc(1.9rem * var(--quran-scale, 1));
+}
+[data-mode="flow"] .verse-block {
+  display: inline;
+  border: 0;
+  padding: 0;
+  background: none;
+}
+[data-mode="flow"] .verse-tools {
+  display: none;
+}
+[data-mode="flow"] .verse-list {
+  display: block;
+  text-align: justify;
+}

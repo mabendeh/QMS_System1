@@ -1,0 +1,178 @@
+# اللسان المبين · AL-LISAN AL-MUBEEN
+
+A bilingual (Arabic RTL / English LTR) platform for studying the language, context and meanings of the Quran,
+built on verified sources. Every analytical statement is labelled with its **evidence category**: Quranic text,
+Arabic linguistics, grammar, classical tafsir, contemporary interpretation, personal reflection, psychological
+application, empirical research, or hypothesis. These categories are never presented as interchangeable.
+
+> **Status: Phase 1 (foundation).** The sections *What works*, *What was tested* and *What is not done yet* below are
+> kept accurate. Nothing in the UI pretends to work when it doesn't. A missing integration shows a
+> "not configured" notice and is never simulated.
+
+---
+
+## Architecture
+
+| Layer | Choice |
+|---|---|
+| Web | Next.js 16 (App Router, React 19, TypeScript), Tailwind CSS 4 |
+| i18n | `next-intl`. Routes `/ar/...` (default, RTL) and `/en/...` (LTR). The language is remembered in a cookie and in the user profile |
+| Data (Quran) | Quranic Arabic Corpus v0.4 morphology plus surah metadata, compiled to JSON at build time (`data/generated`). Optionally loaded into Postgres (`db:seed-quran`) |
+| Database / Auth | Supabase (Postgres, Row-Level Security, Supabase Auth via `@supabase/ssr`) |
+| Payments | Stripe Checkout, Billing Portal and signed, idempotent webhooks. Entitlements are decided **on the server** |
+| AI | Provider abstraction (`src/lib/ai/provider.ts`) with an Anthropic implementation. Retrieval-augmented, with `[[doc-id]]` citations verified against the retrieved set |
+
+```
+src/
+  proxy.ts                 locale routing, real 404s, session refresh, signed-out redirects
+  i18n/                    routing, navigation, message loading
+  app/[locale]/            pages: home, quran, quran/[surah], quran/[surah]/[ayah], root/[root],
+                           search, assistant, pricing, dashboard, admin, auth/*, sources
+  app/api/                 assistant (streaming), bookmarks, notes, preferences,
+                           stripe/{checkout,portal,webhook}, auth/{callback,signout}
+  lib/quran/               data access, morphology glossary/parser, Arabic normalization, related verses
+  lib/analysis/curated.ts  hand-written, source-attributed analysis (currently 96:1, marked draft)
+  lib/sources/registry.ts  every source with licence and verification status (shown at /sources)
+  lib/billing/             plans, entitlements (pure, tested), Stripe webhook handler (pure, tested)
+  lib/ai/                  provider interface, Anthropic provider, retrieval, prompts
+supabase/migrations/       schema + RLS;  supabase/seed.sql: plans and sources
+supabase/tests/            RLS tests run by `npm run test:db`
+messages/{ar,en}.json      all interface text (Arabic uses full ICU plural forms)
+data/sources/              upstream data with NOTICE files;  data/generated/ (gitignored) build output
+tests/unit/                vitest;  scripts/e2e.mjs: browser checks in both directions
+```
+
+## Setup
+
+Requirements: Node 20.9 or later. PostgreSQL 15+ only for the DB tests and the optional Quran DB seed.
+
+```bash
+npm install
+cp .env.example .env.local      # fill in what you have; everything is optional
+npm run dev                     # runs data:build first; open http://localhost:3000 (redirects to /ar)
+```
+
+Without any keys, the Quran reader, word/root analysis, search, context and sources pages are fully usable.
+Sign-in, the assistant and payments show what is missing.
+
+### Environment variables
+
+See [`.env.example`](.env.example) for the full annotated list. Summary:
+
+| Variable | Needed for |
+|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `..._ANON_KEY`) | auth, bookmarks, notes, plans, dashboard |
+| `SUPABASE_SERVICE_ROLE_KEY` (server only) | Stripe webhook writes, AI usage records, admin statistics |
+| `ANTHROPIC_API_KEY`; optional `AI_MODEL` (default `claude-opus-5-5`), `AI_EFFORT` (default `medium`), `AI_PROVIDER` | Reflection Companion |
+| `AI_ALLOW_ANONYMOUS=true` | local testing of the assistant **without** Supabase (no quota persistence) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_{RESEARCHER,SCHOLAR}_{MONTHLY,YEARLY}` | subscriptions |
+| `NEXT_PUBLIC_SITE_URL` | absolute redirect URLs for Stripe and auth emails |
+| `DATABASE_URL` | scripts only (`test:db`, `db:seed-quran`) |
+
+Secrets live only in `.env.local` (gitignored) or your host's secret store. No secret is read in client code.
+
+### Supabase
+
+1. Create a project. Then either run `supabase db push`, or run `supabase/migrations/*.sql` in order followed by `supabase/seed.sql` in the SQL editor.
+2. Auth → URL configuration: add `https://YOUR_SITE/api/auth/callback` to the redirect URLs (used for email
+   confirmation and password reset).
+3. Make yourself an administrator (the role cannot be changed from the client; a trigger blocks it):
+   `update profiles set role = 'admin' where id = '<your auth user id>';` run as the service role or in the SQL editor.
+4. Optional: `DATABASE_URL=... npm run db:seed-quran` loads surahs, verses, words, morphology segments, roots and
+   lemmas into Postgres (6,236 verses, 77,429 words, 130,030 segments, 1,651 roots) for SQL-side search and research.
+   The web app itself reads the generated JSON, so this step is not required.
+
+### Stripe
+
+1. Create Products "Researcher" and "Scholar", each with a monthly and a yearly recurring Price. Put the `price_...` IDs in
+   the env vars, or enter them per plan in `/admin` (admin values take precedence).
+2. Add a webhook endpoint `https://YOUR_SITE/api/stripe/webhook` with the events `checkout.session.completed`,
+   `customer.subscription.created|updated|deleted`, `invoice.paid` and `invoice.payment_failed`. Put its signing secret in
+   `STRIPE_WEBHOOK_SECRET`. Locally: `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
+3. Enable the Customer Portal (Settings → Billing → Customer portal).
+
+Access is granted **only** from subscription rows written by the verified webhook. A `past_due` subscription keeps
+access for a 7-day grace period; a cancelled one keeps it until the end of the paid period. The checkout success page
+does not grant anything.
+
+Default plans (editable in `/admin`): Explorer (free), Researcher $9.99/mo or $89/yr, Scholar $19.99/mo or $179/yr.
+
+### Deployment (Vercel + Supabase)
+
+1. Import the repo, set **Root Directory** to `al-lisan`, and add the environment variables.
+2. `npm run build` runs `data:build` automatically. The generated JSON is bundled with the server via
+   `outputFileTracingIncludes`.
+3. Point the Supabase auth redirect URL and the Stripe webhook at the production domain.
+
+## Tests
+
+```bash
+npm test                                   # unit tests (vitest), 42 tests
+npm run typecheck && npm run lint
+DATABASE_URL=postgresql://postgres@localhost:5432/postgres npm run test:db   # migrations + RLS (throwaway DB)
+npm run build && npm start &               # then:
+BASE_URL=http://localhost:3000 npm run test:e2e -- ./screenshots           # browser checks, both directions
+```
+
+The e2e script uses Playwright (`npx playwright install chromium` if it isn't already available).
+
+## What works (Phase 1)
+
+- **Bilingual routing and design system**: `/ar` (RTL) and `/en` (LTR) on every page, correct `lang`/`dir`, a language switch that
+  keeps the current path and query, the preference saved to the profile when signed in, Arabic plural rules, Arabic-Indic numerals in Arabic.
+  The Quranic text always uses the Quranic typeface and RTL direction, in both interface languages.
+- **Quran reader**: all 114 surahs, word-by-word links, adjustable text size, verse-by-verse or flowing mode.
+- **Word analysis workflow** (`/[locale]/quran/96/1?w=1`): for every word, the root, lemma, part of speech, verb form and pattern,
+  aspect, mood, voice, case, person/gender/number, prefixes and suffixes, all from the Quranic Arabic Corpus. Also: other
+  occurrences of the root, verses sharing vocabulary (IDF-weighted), the previous/next verse, recurring roots in the passage,
+  and reflection questions. For **96:1** there is additional curated content: iʿrāb, lexical notes (Ibn Fāris), contextual
+  readings (al-Zamakhsharī, al-Ṭabarī, Ibn ʿĀshūr), with evidence categories and stated disagreement. **It is marked
+  "draft – needs scholarly review"**: the quotations are paraphrases pending verification against the printed editions.
+- **Search**: by verse reference (`2:255`), surah number or name, root, or Arabic text. It ignores diacritics and normalizes alif and hamza forms.
+- **Auth**: sign up, sign in, password reset and sign out with Supabase. Signed-out visits to `/dashboard` and `/admin` get a 307 to sign-in; the pages
+  also check on the server.
+- **Dashboard**: plan, AI usage, bookmarks, notes (plan limits enforced by the API with a 402).
+- **Billing**: Checkout, Portal, and a webhook that is signature-verified, idempotent, and maps subscriptions by price. Server-side entitlements gate
+  root occurrences, related verses and AI quota.
+- **Reflection Companion**: streaming answers grounded in retrieved documents (verse, morphology, curated analysis, root profiles).
+  Inline citations are checked on the server, and unverified ones are flagged in red. A "How did you arrive at this meaning?" mode gives a 7-step
+  explanation. Conversations, citations and usage are persisted, with a per-plan daily quota and a burst limit.
+- **Admin**: statistics, plan price, quota and Stripe price editing, and an audit log.
+- **HTTP semantics**: real 404s for unknown routes, surahs, verses and roots. Security headers are set.
+
+## What was tested
+
+- Unit (vitest, 42 tests): ar/en key and placeholder parity; morphology parsing of the real 96:1 rows (including
+  the preposition-vs-plural `P` case); Arabic normalization; data integrity (114 surahs, 6,236 verses; root قرأ = 88
+  occurrences, matching the Corpus); search; related verses; route validation; rate limiting; entitlement grace
+  periods; the webhook handler (mapping, idempotency, plan change via the portal, failed invoices, unknown customer);
+  Stripe signature verification; retrieval and citation verification.
+- Database: all migrations, the seed and the RLS tests on PostgreSQL 16. Users cannot read each other's data,
+  cannot forge subscriptions, and cannot promote themselves; anonymous users read plans but not notes; the service
+  role writes billing data.
+- Browser (Playwright, Chromium): both directions, the reader, word selection, the root page, search, a 404, pricing, a
+  language switch in both directions keeping path and query, the signed-out redirect, mobile overflow, and no client errors.
+  The screenshots were reviewed by eye.
+- **Not tested live:** Supabase Auth against a real project, Stripe in test mode, and Anthropic API calls. No keys were
+  available in the build environment. The code paths are type-checked, and the pure logic behind them is unit-tested.
+
+## What is not done yet
+
+- **Official Uthmani text (Tanzil)**: planned. The displayed text is currently the Corpus's Uthmani script (from the
+  Arabic-script fork of QAC v0.4). The source registry marks Tanzil as pending.
+- The tafsir library, thinker profiles (including **Yasser al-Adrqawi**: the name's exact identity and spelling must be
+  verified before anything is attributed), psychology, spiritual concepts, parables, learning paths, quizzes,
+  concept maps and PDF reports. The database tables exist and the UI does not offer these yet.
+- Curated analysis exists only for 96:1 and awaits scholarly review. No translations of the Quran are shown, because
+  no translation with a redistribution licence has been integrated yet.
+- AI retrieval is lexical (roots, references, normalized text). Next step: pgvector embeddings over licensed
+  tafsir and lexicon texts.
+- In-memory rate limiting is per server instance. Use Redis or Upstash in multi-instance deployments.
+
+## Data and licensing
+
+- **Quranic Arabic Corpus v0.4** morphology (Kais Dukes, University of Leeds), GNU GPL. Used via the Arabic-script
+  conversion by mustafa0x. See `data/sources/quranic-arabic-corpus/NOTICE.md`. The GPL has implications if you
+  redistribute this data; review them before a commercial launch.
+- Surah names and verse counts come from the `quran-json` package (CC BY-SA 4.0); only metadata is used.
+- No tafsir, translation or book text is redistributed. Classical works are cited by author and title only.
