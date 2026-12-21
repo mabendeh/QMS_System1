@@ -2,7 +2,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Link } from "@/i18n/navigation";
-import { formatNumber } from "@/lib/format";
+import { countArgs, formatNumber } from "@/lib/format";
 import { normalizeArabic } from "@/lib/quran/arabic";
 import type { SurahMeta } from "@/lib/quran/types";
 import { inputClass } from "../ui";
@@ -42,7 +42,7 @@ export function SurahList({ surahs }: { surahs: SurahMeta[] }) {
                 <span className="block font-medium text-ink">{locale === "ar" ? `سورة ${s.nameAr}` : s.transliteration}</span>
                 <span className="block text-xs text-ink-soft">
                   {locale === "ar" ? s.transliteration : s.nameEn} · {s.revelation === "meccan" ? t("meccan") : t("medinan")} ·{" "}
-                  {t("verses", { count: s.verses })}
+                  {t("verses", countArgs(locale, s.verses))}
                 </span>
               </span>
               <span className="quran text-2xl text-emerald-900" lang="ar">{s.nameAr}</span>

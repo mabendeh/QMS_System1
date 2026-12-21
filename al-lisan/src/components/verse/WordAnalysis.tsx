@@ -2,7 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import type { CuratedWord } from "@/lib/analysis/curated";
 import type { Plan } from "@/lib/billing/plans";
-import { formatNumber, particleHref, verseHref } from "@/lib/format";
+import { countArgs, formatNumber, particleHref, verseHref } from "@/lib/format";
 import { getRoot, resolveLocations } from "@/lib/quran/data";
 import { describeSegment, spacedRoot, type ParsedWord } from "@/lib/quran/morphology";
 
@@ -140,7 +140,7 @@ export async function WordAnalysis({
       {word.root && rootEntry ? (
         <div className="mt-8">
           <h3 className="font-display text-lg text-emerald-900">{t("occurrences")}</h3>
-          <p className="text-sm text-ink-soft">{t("occurrencesCount", { count: rootEntry.count })}</p>
+          <p className="text-sm text-ink-soft">{t("occurrencesCount", countArgs(locale, rootEntry.count))}</p>
           <ul className="mt-3 divide-y divide-line/70">
             {occurrences.map((o) => {
               const [s, a, w] = o.location.split(":").map(Number);

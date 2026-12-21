@@ -20,11 +20,13 @@ export default async function Dashboard({ params }: PageProps<"/[locale]/dashboa
   const plan = await getUserPlan(user!.id);
   const surahs = await getSurahs();
 
-  const [{ data: bookmarks }, { data: notes }, { data: billing }] = await Promise.all([
+  const [{ data: bookmarks }, { data: notes }, { data: billing }, { data: quizzes }] = await Promise.all([
     supabase.from("bookmarks").select("id,surah,ayah,word_position,created_at").order("created_at", { ascending: false }).limit(50),
     supabase.from("notes").select("id,surah,ayah,kind,body,created_at").order("created_at", { ascending: false }).limit(50),
     supabase.from("billing_customers").select("user_id").maybeSingle(),
+    supabase.from("quiz_results").select("id,score,total,details,created_at").order("created_at", { ascending: false }).limit(8),
   ]);
+  const tl = await getTranslations("learn");
   const aiUsed = await aiMessagesLast24h(user!.id);
 
   const name = (n: number) => (locale === "ar" ? surahs[n - 1].nameAr : surahs[n - 1].transliteration);
@@ -95,6 +97,27 @@ export default async function Dashboard({ params }: PageProps<"/[locale]/dashboa
             </ul>
           ) : (
             <div className="mt-3"><Notice tone="lock">{t("noNotes")}</Notice></div>
+          )}
+        </Card>
+        <Card className="lg:col-span-2">
+          <h2 className="font-display text-xl text-emerald-900">{tl("recent")}</h2>
+          {quizzes?.length ? (
+            <ul className="mt-3 flex flex-wrap gap-2" data-testid="quiz-results">
+              {quizzes.map((q) => {
+                const surah = Number((q.details as { surah?: number } | null)?.surah);
+                const label = surah >= 1 && surah <= 114 ? name(surah) : tl("title");
+                return (
+                  <li key={q.id} className="rounded-full border border-line bg-ivory px-3 py-1 text-sm">
+                    {tl("resultLine", { surah: label, score: formatNumber(locale, q.score), total: formatNumber(locale, q.total) })}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-3 text-sm text-ink-soft">
+              {tl("noResults")}{" "}
+              <Link href="/learn" className="text-emerald-700 underline underline-offset-4">{tl("title")}</Link>
+            </p>
           )}
         </Card>
       </div>

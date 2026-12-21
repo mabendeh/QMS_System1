@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ReaderControls } from "@/components/reader/ReaderControls";
 import { Container } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
-import { formatNumber } from "@/lib/format";
+import { countArgs, formatNumber } from "@/lib/format";
 import { getSurah, getVerses } from "@/lib/quran/data";
 import { spacedRoot } from "@/lib/quran/morphology";
 import { getSurahProfile, minDistinctiveCount } from "@/lib/quran/structure";
@@ -34,7 +34,7 @@ export default async function SurahPage({ params }: PageProps<"/[locale]/quran/[
       <header className="paper ornament mb-6 px-6 py-8 text-center">
         <p className="text-sm text-ink-soft">
           {formatNumber(locale, meta.number)} · {meta.revelation === "meccan" ? t("meccan") : t("medinan")} ·{" "}
-          {t("verses", { count: meta.verses })}
+          {t("verses", countArgs(locale, meta.verses))}
         </p>
         <h1 className="quran mt-2 text-5xl text-emerald-950" lang="ar">
           سورة {meta.nameAr}

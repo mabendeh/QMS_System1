@@ -17,3 +17,9 @@ export const verseHref = (surah: number, ayah: number, word?: number) =>
 /** Particle page for a segment: /particles/<POS>/<lemma> (written form when the corpus gives no lemma). */
 export const particleHref = (pos: string, lemma: string) =>
   `/particles/${encodeURIComponent(pos)}/${encodeURIComponent(lemma)}`;
+
+/**
+ * Arguments for plural messages: `count` selects the plural form, `n` is the number as displayed
+ * (Arabic-Indic digits in Arabic). Messages use {n} instead of ICU "#", which would print Western digits.
+ */
+export const countArgs = (locale: string, count: number) => ({ count, n: formatNumber(locale, count) });

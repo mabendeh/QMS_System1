@@ -101,6 +101,20 @@ for (const [locale, dir] of [["ar", "rtl"], ["en", "ltr"]]) {
     assert(!first.includes("بِسْمِ"), "basmala inside verse 1");
   });
 
+  await check("root quiz: answer, submit, get a server-checked score (not saved when signed out)", async () => {
+    await page.goto(`${BASE}/${locale}/learn?surah=96&seed=5`);
+    const questions = page.getByTestId("quiz-question");
+    const n = await questions.count();
+    assert(n === 10, `expected 10 questions, got ${n}`);
+    assert(!(await page.content()).includes('"answers"'), "answers leaked to the page");
+    for (let i = 0; i < n; i++) await questions.nth(i).getByRole("radio").first().click();
+    await page.getByRole("button", { name: locale === "ar" ? "تحقق من الإجابات" : "Check answers" }).click();
+    await page.getByTestId("quiz-score").waitFor();
+    const main = await page.textContent("main");
+    assert(main.includes(locale === "ar" ? "سجّل الدخول لحفظ نتائجك" : "Sign in to save your results"), "save notice missing");
+    await shot(`${locale}-quiz`, { fullPage: true });
+  });
+
   await check("unknown verse returns HTTP 404", async () => {
     const res = await page.goto(`${BASE}/${locale}/quran/1/8`);
     assert(res.status() === 404, `status ${res.status()}`);

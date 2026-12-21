@@ -20,6 +20,7 @@ export async function SiteHeader() {
     { href: "/quran", label: t("nav.quran") },
     { href: "/particles", label: t("nav.particles") },
     { href: "/search", label: t("nav.search") },
+    { href: "/learn", label: t("nav.learn") },
     { href: "/assistant", label: t("nav.assistant") },
     { href: "/pricing", label: t("nav.pricing") },
     { href: "/sources", label: t("nav.sources") },
@@ -34,7 +35,7 @@ export async function SiteHeader() {
           </span>
           <span className="font-display text-lg leading-none">{t("appName")}</span>
         </Link>
-        <nav aria-label="main" className="ms-4 hidden items-center gap-1 md:flex">
+        <nav aria-label="main" className="ms-4 hidden items-center gap-1 lg:flex">
           {links.map((l) => (
             <Link
               key={l.href}
@@ -65,7 +66,7 @@ export async function SiteHeader() {
           )}
         </div>
       </Container>
-      <nav aria-label="mobile" className="flex gap-1 overflow-x-auto border-t border-line px-4 py-2 md:hidden">
+      <nav aria-label="mobile" className="flex gap-1 overflow-x-auto border-t border-line px-4 py-2 lg:hidden">
         {links.map((l) => (
           <Link key={l.href} href={l.href} className="whitespace-nowrap rounded-full px-3 py-1 text-sm text-ink-soft hover:bg-emerald-50">
             {l.label}

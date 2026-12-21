@@ -1,7 +1,7 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { buttonClass, Container, inputClass } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
-import { formatNumber, verseHref } from "@/lib/format";
+import { countArgs, formatNumber, verseHref } from "@/lib/format";
 import { getSurahs, getVerse, search } from "@/lib/quran/data";
 import { spacedRoot } from "@/lib/quran/morphology";
 
@@ -36,7 +36,7 @@ export default async function SearchPage({ params, searchParams }: PageProps<"/[
 
       {q ? (
         <section className="mt-8" aria-live="polite">
-          <p className="text-sm text-ink-soft" data-testid="result-count">{t("results", { count: results.length })}</p>
+          <p className="text-sm text-ink-soft" data-testid="result-count">{t("results", countArgs(locale, results.length))}</p>
           <ul className="mt-4 space-y-3">
             {results.map((r, i) => {
               const kindLabel = t(`kinds.${r.kind}`);

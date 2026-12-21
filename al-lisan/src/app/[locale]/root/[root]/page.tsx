@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Card, Container, LockedNotice } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
 import { getPlans, getUserPlan } from "@/lib/billing/entitlements";
-import { formatNumber, verseHref } from "@/lib/format";
+import { countArgs, formatNumber, verseHref } from "@/lib/format";
 import { getRoot, getSurahs, resolveLocations } from "@/lib/quran/data";
 import { spacedRoot } from "@/lib/quran/morphology";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -41,7 +41,7 @@ export default async function RootPage({ params }: Props) {
         <span className="ar-inline ms-2 text-emerald-800" lang="ar">{spacedRoot(root)}</span>
       </h1>
       <p className="mt-2 max-w-3xl text-ink-soft">{t("lead")}</p>
-      <p className="mt-1 text-sm text-ink-soft">{tv("occurrencesCount", { count: entry.count })}</p>
+      <p className="mt-1 text-sm text-ink-soft">{tv("occurrencesCount", countArgs(locale, entry.count))}</p>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_2fr]">
         <Card>

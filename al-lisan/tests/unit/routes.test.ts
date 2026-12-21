@@ -6,7 +6,7 @@ const c = (p: string) => checkRoute(p.split("/").filter(Boolean), data);
 
 describe("checkRoute (proxy 404s)", () => {
   it("accepts real pages", () => {
-    for (const p of ["", "quran", "quran/1", "quran/1/7", "quran/2/286", "root/قرأ", "search", "sources", "pricing", "assistant", "auth/login", "auth/update-password", "particles", "particles/P/ب", "particles/INL/الٓمٓ"])
+    for (const p of ["", "quran", "quran/1", "quran/1/7", "quran/2/286", "root/قرأ", "search", "sources", "pricing", "assistant", "auth/login", "auth/update-password", "learn", "particles", "particles/P/ب", "particles/INL/الٓمٓ"])
       expect(c(p), p).toBe("ok");
   });
   it("rejects unknown surahs, verses, roots and paths", () => {

@@ -107,7 +107,7 @@ Default plans (editable in `/admin`): Explorer (free), Researcher $9.99/mo or $8
 ## Tests
 
 ```bash
-npm test                                   # unit tests (vitest), 44 tests
+npm test                                   # unit tests (vitest), 56 tests
 npm run typecheck && npm run lint
 DATABASE_URL=postgresql://postgres@localhost:5432/postgres npm run test:db   # migrations + RLS (throwaway DB)
 npm run build && npm start &               # then:
@@ -128,6 +128,9 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 - **Particles** (`/particles`): all 104 particles the Corpus tags (40 tag types), each with its written forms and every
   occurrence, linked from the word analysis. Items without a Corpus lemma (Quranic initials, addressee marker) are listed
   by written form and say so.
+- **Practice** (`/learn`): a root quiz for any surah ("which root is this word built on?"), generated only from Corpus
+  data. Answers are never sent to the browser; the server rebuilds the quiz from its seed to score it and saves the
+  result for signed-in users (shown on the dashboard).
 - **Surah structure**: verse and word counts, shortest and longest verse, opening initials, most frequent roots and the
   most distinctive roots (relative frequency vs. the whole Quran with a minimum count, labelled as a vocabulary
   statistic, not a thematic claim).
@@ -152,7 +155,8 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 
 ## What was tested
 
-- Unit (vitest, 44 tests): Tanzil text byte-identical to the source file; ar/en key and placeholder parity; morphology parsing of the real 96:1 rows (including
+- Unit (vitest, 56 tests): root quiz (deterministic, answers match Corpus roots, server-side scoring); particles index
+  totals; surah profile; Tanzil word alignment and basmala headings; Tanzil text byte-identical to the source file; ar/en key and placeholder parity; morphology parsing of the real 96:1 rows (including
   the preposition-vs-plural `P` case); Arabic normalization; data integrity (114 surahs, 6,236 verses; root قرأ = 88
   occurrences, matching the Corpus); search; related verses; route validation; rate limiting; entitlement grace
   periods; the webhook handler (mapping, idempotency, plan change via the portal, failed invoices, unknown customer);
@@ -172,7 +176,7 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
   with the Corpus segmentation). In 2:181, 8:6, 12:39, 12:41, 13:37 and 37:130 the sources split or spell a word
   differently, so those verses show the Corpus words; a reviewed alignment table would close the gap.
 - The tafsir library, thinker profiles (including **Yasser al-Adrqawi**: the name's exact identity and spelling must be
-  verified before anything is attributed), psychology, spiritual concepts, parables, learning paths, quizzes,
+  verified before anything is attributed), psychology, spiritual concepts, parables, learning paths, context and particle quizzes,
   concept maps and PDF reports. The database tables exist and the UI does not offer these yet.
 - Curated analysis exists only for 96:1 and awaits scholarly review. No translations of the Quran are shown, because
   no translation with a redistribution licence has been integrated yet.

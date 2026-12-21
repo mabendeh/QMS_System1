@@ -1,7 +1,7 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Card, Container } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
-import { formatNumber, particleHref } from "@/lib/format";
+import { countArgs, formatNumber, particleHref } from "@/lib/format";
 import { getParticleIndex } from "@/lib/quran/data";
 import { particleLabel } from "@/lib/quran/morphology";
 
@@ -31,7 +31,7 @@ export default async function ParticlesPage({ params }: PageProps<"/[locale]/par
     <Container className="py-10">
       <h1 className="font-display text-3xl text-emerald-950">{t("title")}</h1>
       <p className="mt-2 max-w-3xl text-ink-soft">{t("lead")}</p>
-      <p className="mt-1 text-sm text-ink-soft">{t("particleCount", { count: totalParticles })}</p>
+      <p className="mt-1 text-sm text-ink-soft">{t("particleCount", countArgs(locale, totalParticles))}</p>
 
       <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         {sections.map((s) => (
@@ -40,7 +40,7 @@ export default async function ParticlesPage({ params }: PageProps<"/[locale]/par
               <h2 className="font-display text-lg text-emerald-900">{particleLabel(s.pos)[locale]}</h2>
               <span className="font-mono text-xs text-ink-soft" dir="ltr" title={t("tag")}>{s.pos}</span>
             </div>
-            <p className="text-xs text-ink-soft">{t("uses", { count: s.total })}</p>
+            <p className="text-xs text-ink-soft">{t("uses", countArgs(locale, s.total))}</p>
             <ul className="mt-3 flex flex-wrap gap-2">
               {s.items.map((i) => (
                 <li key={i.lemma}>

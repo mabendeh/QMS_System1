@@ -13,7 +13,7 @@ export type RouteData = {
   particles: Set<string>;
 };
 
-const STATIC = new Set(["", "quran", "particles", "search", "sources", "pricing", "assistant", "dashboard", "admin"]);
+const STATIC = new Set(["", "quran", "particles", "learn", "search", "sources", "pricing", "assistant", "dashboard", "admin"]);
 const AUTH = new Set(["login", "signup", "forgot", "update-password"]);
 const PROTECTED = new Set(["dashboard", "admin"]);
 

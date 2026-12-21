@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Card, Container, LockedNotice, Notice } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
 import { getPlans, getUserPlan } from "@/lib/billing/entitlements";
-import { formatNumber, verseHref } from "@/lib/format";
+import { countArgs, formatNumber, verseHref } from "@/lib/format";
 import { getParticle, getSurahs, resolveLocations } from "@/lib/quran/data";
 import { particleLabel } from "@/lib/quran/morphology";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -46,7 +46,7 @@ export default async function ParticlePage({ params }: Props) {
         <span className="font-display text-2xl text-emerald-800">{label[locale]}</span>
         <span className="font-mono text-xs text-ink-soft" dir="ltr">{pos}</span>
       </h1>
-      <p className="mt-1 text-sm text-ink-soft">{t("uses", { count: entry.count })}</p>
+      <p className="mt-1 text-sm text-ink-soft">{t("uses", countArgs(locale, entry.count))}</p>
       {entry.lemmaFromForm ? <div className="mt-4"><Notice>{t("noLemma")}</Notice></div> : null}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_2fr]">
