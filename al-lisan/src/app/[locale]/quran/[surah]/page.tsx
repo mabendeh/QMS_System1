@@ -22,6 +22,7 @@ export default async function SurahPage({ params }: PageProps<"/[locale]/quran/[
   const meta = await getSurah(n);
   if (!meta) notFound();
   const t = await getTranslations("reader");
+  const ta = await getTranslations("analysis");
   const verses = await getVerses(n);
   // The basmala heading exactly as Tanzil writes it for this surah (never retyped).
   const basmala = meta.basmala;
@@ -128,6 +129,9 @@ export default async function SurahPage({ params }: PageProps<"/[locale]/quran/[
       </ReaderControls>
 
       <p className="mt-8 text-xs text-ink-soft">{t("textSource")}</p>
+      <p className="mt-8 text-center">
+        <Link href={{ pathname: "/analysis", query: { surah: String(n), scope: "surah" } }} className="text-emerald-700 underline underline-offset-4">{ta("linkSurah")} →</Link>
+      </p>
       <nav className="mt-6 flex justify-between text-sm">
         {n > 1 ? <Link href={`/quran/${n - 1}`} className="text-emerald-700 underline underline-offset-4">{t("prevSurah")}</Link> : <span />}
         {n < 114 ? <Link href={`/quran/${n + 1}`} className="text-emerald-700 underline underline-offset-4">{t("nextSurah")}</Link> : <span />}

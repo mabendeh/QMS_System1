@@ -107,7 +107,7 @@ Default plans (editable in `/admin`): Explorer (free), Researcher $9.99/mo or $8
 ## Tests
 
 ```bash
-npm test                                   # unit tests (vitest), 74 tests
+npm test                                   # unit tests (vitest), 88 tests
 npm run typecheck && npm run lint
 DATABASE_URL=postgresql://postgres@localhost:5432/postgres npm run test:db   # migrations + RLS (throwaway DB)
 npm run build && npm start &               # then:
@@ -151,13 +151,26 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
   and reflection questions. For **96:1** there is additional curated content: iʿrāb, lexical notes (Ibn Fāris), contextual
   readings (al-Zamakhsharī, al-Ṭabarī, Ibn ʿĀshūr), with evidence categories and stated disagreement. **It is marked
   "draft – needs scholarly review"**: the quotations are paraphrases pending verification against the printed editions.
-- **Verse analysis (AI, on demand)**: every verse page has a five-part analysis: words, particles (حروف المعاني), context,
-  occasion of revelation (سبب النزول) and practical application. A signed-in user generates it once
-  (`POST /api/verse-analysis`, counted as one AI question); it is saved in `verse_analyses` and then shown to everyone.
-  It is grounded in the verse's Corpus morphology and neighbouring verses, each section carries a fixed evidence category,
-  and it is shown under a notice that it is machine-generated and unreviewed. The prompt forbids invented narrations
-  and letter symbolism; a verse with no well-known occasion says so. **The occasion reports are not checked against
-  printed sources.** Needs `ANTHROPIC_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY`.
+- **Multi-layer analysis** (`/analysis`): a verse (with a context window of 0 to 5 verses), a passage, or a whole surah,
+  in seven collapsible layers. Options: depth (quick / deep / research), contemporary layer on or off, strict grounding.
+  - *Computed facts, no AI, always shown*: the text and its context, a word table (root, type, form) for ranges up to
+    160 words, the main roots (count in the range / in the Quran), the particles the Corpus tags, and cross-reference
+    candidates (verses outside the range sharing its roots, rarer roots weighing more; very common roots are skipped).
+    Each candidate links to its verse with the shared word highlighted.
+  - *Commentary, AI, on demand* (`POST /api/analysis`, one AI question, then saved in `analysis_reports` for everyone):
+    1 text and context (with the occasion of revelation), 2 roots and lexicon, 3 particles and grammar,
+    4 classification of the cross-references (clarifies / contrasts / develops), 5 contemporary and sunan readings with a
+    confidence marker, 6 weighing the approaches, 7 synthesis with open questions.
+  - *Checks applied to every reply before it is shown or saved* (`validateReport`): a cross-reference must be one of the
+    computed candidates and share the stated root; any `surah:ayah` in the text must exist; contemporary, psychological
+    or social wording is removed from layers 1 to 4; every synthesis entry lists the item ids it rests on; in strict
+    mode an item without a verified evidence id is removed. The report shows how many items the checks removed.
+  - *Export*: `GET /api/analysis/export?...&format=json|md`, and a print button for PDF.
+  - **Limits, stated plainly**: no dictionary is integrated, so layer 2's lexical background is the model's own wording
+    and cites only Corpus documents; cross-references are root-based, not semantic (no embeddings yet); layer 6 describes
+    approaches without naming scholars and is not checked against sources; the occasion reports are not checked against
+    printed sources; the layer-separation check is a wording check; nothing has been reviewed by specialists.
+    Generating commentary needs `ANTHROPIC_API_KEY` and the service-role key.
 - **Search**: by verse reference (`2:255`), surah number or name, root, or Arabic text. It ignores diacritics and normalizes alif and hamza forms.
 - **Auth**: sign up, sign in, password reset and sign out with Supabase. Signed-out visits to `/dashboard` and `/admin` get a 307 to sign-in; the pages
   also check on the server.
@@ -172,14 +185,14 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 
 ## What was tested
 
-- Unit (vitest, 74 tests): verse-analysis reply parsing and prompt rules; pattern detection (synthetic cases, and the real text: 55:13 ×31, 77:15 ×11, endings cover all 6,236 verses); root quiz (deterministic, answers match Corpus roots, server-side scoring); particles index
+- Unit (vitest, 88 tests): the analysis report (request parsing, computed facts on real verses, and each check: references, layer separation, traceability, grounding); Supabase project pinning; pattern detection (synthetic cases, and the real text: 55:13 ×31, 77:15 ×11, endings cover all 6,236 verses); root quiz (deterministic, answers match Corpus roots, server-side scoring); particles index
   totals; surah profile; Tanzil word alignment and basmala headings; Tanzil text byte-identical to the source file; ar/en key and placeholder parity; morphology parsing of the real 96:1 rows (including
   the preposition-vs-plural `P` case); Arabic normalization; data integrity (114 surahs, 6,236 verses; root قرأ = 88
   occurrences, matching the Corpus); search; related verses; route validation; rate limiting; entitlement grace
   periods; the webhook handler (mapping, idempotency, plan change via the portal, failed invoices, unknown customer);
   Stripe signature verification; retrieval and citation verification.
 - Database: all migrations, the seed and the RLS tests on PostgreSQL 16. Users cannot read each other's data,
-  cannot forge subscriptions or verse analyses, and cannot promote themselves; anonymous users read plans but not notes; the service
+  cannot forge subscriptions or analysis reports, and cannot promote themselves; anonymous users read plans but not notes; the service
   role writes billing data.
 - Browser (Playwright, Chromium): both directions, the reader, word selection, the root page, search, particles, patterns (index, refrain, root pair, verse links), the surah profile, the quiz, a 404, pricing, a
   language switch in both directions keeping path and query, the signed-out redirect, mobile overflow, and no client errors.

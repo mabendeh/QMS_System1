@@ -72,11 +72,11 @@ do $$ begin
   if (select count(*) from public.notes) <> 0 then raise exception 'RLS FAIL: anon sees notes'; end if;
 end $$;
 
--- Anonymous users cannot write a verse analysis (only the server's service role may).
+-- Anonymous users cannot write an analysis report (only the server's service role may).
 do $$ begin
   begin
-    insert into public.verse_analyses (surah, ayah, locale, sections, model) values (1, 1, 'ar', '{}'::jsonb, 'forged');
-    raise exception 'RLS FAIL: anon wrote a verse analysis';
+    insert into public.analysis_reports (key, surah, from_ayah, to_ayah, locale, options, report, model) values ('forged', 1, 1, 1, 'ar', '{}', '{}', 'forged');
+    raise exception 'RLS FAIL: anon wrote an analysis report';
   exception when insufficient_privilege then null;
   end;
 end $$;
@@ -87,15 +87,15 @@ set local role service_role;
 insert into public.subscriptions (id, user_id, plan_id, status)
   values ('sub_ok', '11111111-1111-1111-1111-111111111111', 'researcher', 'active');
 
--- Service role saves a verse analysis; everyone can then read it, except rejected ones.
-insert into public.verse_analyses (surah, ayah, locale, sections, model) values
-  (1, 1, 'ar', '{"words":"x"}'::jsonb, 'test-model'),
-  (1, 2, 'ar', '{"words":"x"}'::jsonb, 'test-model');
-update public.verse_analyses set verification = 'rejected' where ayah = 2;
+-- Service role saves analysis reports; everyone can then read them, except rejected ones.
+insert into public.analysis_reports (key, surah, from_ayah, to_ayah, locale, options, report, model) values
+  ('k1', 1, 1, 1, 'ar', '{}', '{}', 'test-model'),
+  ('k2', 1, 2, 2, 'ar', '{}', '{}', 'test-model');
+update public.analysis_reports set verification = 'rejected' where key = 'k2';
 reset role;
 set local role anon;
 do $$ begin
-  if (select count(*) from public.verse_analyses) <> 1 then raise exception 'anon must read exactly the non-rejected analysis'; end if;
+  if (select count(*) from public.analysis_reports) <> 1 then raise exception 'anon must read exactly the non-rejected report'; end if;
 end $$;
 reset role;
 
