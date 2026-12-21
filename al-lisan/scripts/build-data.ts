@@ -12,12 +12,14 @@
  *   data/generated/surahs.json        surah metadata, verse counts cross-checked against the corpus
  *   data/generated/surah/<n>.json     verses (Tanzil text, verbatim) -> words -> morphological segments
  *   data/generated/roots.json         root -> lemmas and every word location using it
+ *   data/generated/patterns.json      refrains, recurring phrases, root pairs, verse endings (computed)
  *   data/generated/particles.json     "<POS>|<lemma>" -> forms and every word location (coarse tag P)
  *
  * The script never invents data: if the two sources disagree it fails loudly.
  */
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import { detectPatterns, type PatternVerse } from "../src/lib/quran/patterns-build";
 
 const root = process.cwd();
 const src = path.join(root, "data/sources");
@@ -185,8 +187,26 @@ function main() {
   writeFileSync(path.join(out, "roots.json"), JSON.stringify(Object.fromEntries(roots)));
   writeFileSync(path.join(out, "particles.json"), JSON.stringify(Object.fromEntries(particles)));
 
+  // Patterns: computed mechanically from the same data (see src/lib/quran/patterns-build.ts).
+  const patternVerses: PatternVerse[] = [];
+  for (const s of [...surahs.keys()].sort((x, y) => x - y)) {
+    const verses = surahs.get(s)!;
+    for (const a of [...verses.keys()].sort((x, y) => x - y)) {
+      const words = [...verses.get(a)!.entries()].sort((x, y) => x[0] - y[0]).map(([, segs]) => segs);
+      patternVerses.push({
+        key: `${s}:${a}`,
+        surah: s,
+        words: words.map((segs) => segs.map((g) => g[0]).join("")),
+        roots: words.map((segs) => segs.map((g) => g[2].split("|").find((f) => f.startsWith("ROOT:"))?.slice(5)).find(Boolean) ?? null),
+        text: tanzil.get(`${s}:${a}`)!,
+      });
+    }
+  }
+  const patterns = detectPatterns(patternVerses);
+  writeFileSync(path.join(out, "patterns.json"), JSON.stringify(patterns));
+
   console.log(
-    `data:build ok — ${lines} segments, ${surahs.size} surahs, ${totalVerses} verses, ${roots.size} roots, ${particles.size} particles`,
+    `data:build ok — ${lines} segments, ${surahs.size} surahs, ${totalVerses} verses, ${roots.size} roots, ${particles.size} particles, ${patterns.refrains.length} refrains, ${patterns.phrases.length} phrases`,
   );
 }
 

@@ -7,9 +7,10 @@ import { Card, Container, LockedNotice, Notice, SectionTitle } from "@/component
 import { Link } from "@/i18n/navigation";
 import { getCurated } from "@/lib/analysis/curated";
 import { getPlans, getUserPlan } from "@/lib/billing/entitlements";
-import { formatNumber, verseHref } from "@/lib/format";
+import { countArgs, formatNumber, patternHref, verseHref } from "@/lib/format";
 import { getAdjacentKeys, getSurah, getSurahs, getVerse } from "@/lib/quran/data";
 import { spacedRoot } from "@/lib/quran/morphology";
+import { getVersePatterns } from "@/lib/quran/patterns";
 import { getRelatedVerses, getRepeatedRootsInPassage } from "@/lib/quran/related";
 import { getCurrentUser, getSupabase } from "@/lib/supabase/server";
 
@@ -70,6 +71,8 @@ export default async function VersePage({ params, searchParams }: Props) {
   const from = Math.max(1, ayah - 3);
   const to = Math.min(meta.verses, ayah + 3);
   const repeated = await getRepeatedRootsInPassage(surah, from, to);
+  const tp = await getTranslations("patterns");
+  const versePatterns = await getVersePatterns(verse.key);
   const related = plan.entitlements.relatedVerses ? await getRelatedVerses(surah, ayah) : [];
   const relatedTexts = await Promise.all(related.map((r) => getVerse(r.surah, r.ayah)));
 
@@ -214,6 +217,38 @@ export default async function VersePage({ params, searchParams }: Props) {
               <LockedNotice plan={researcherName} />
             )}
           </Card>
+
+          {versePatterns.refrain || versePatterns.phrases.length ? (
+            <Card data-testid="verse-patterns">
+              <SectionTitle sub={tp("inThisVerseNote")}>{tp("inThisVerse")}</SectionTitle>
+              {versePatterns.refrain ? (
+                <p className="text-sm">
+                  <Link href={patternHref("refrain", versePatterns.refrain.id)} className="text-emerald-700 underline underline-offset-4">
+                    {tp("verseRefrain")}
+                  </Link>{" "}
+                  <span className="text-ink-soft">({tp("times", countArgs(locale, versePatterns.refrain.count))})</span>
+                </p>
+              ) : null}
+              {versePatterns.phrases.length ? (
+                <>
+                  <p className="mt-3 text-xs text-ink-soft">{tp("versePhrases")}</p>
+                  <ul className="mt-2 flex flex-wrap gap-2">
+                    {versePatterns.phrases.map((ph) => (
+                      <li key={ph.id}>
+                        <Link
+                          href={patternHref("phrase", ph.id)}
+                          className="inline-flex items-baseline gap-2 rounded-full border border-line bg-ivory px-3 py-0.5 hover:border-gold-soft"
+                        >
+                          <span className="quran text-lg leading-normal" lang="ar">{ph.text}</span>
+                          <span className="text-xs text-ink-soft tabular-nums">{formatNumber(locale, ph.count)}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+            </Card>
+          ) : null}
 
           <Card>
             <VerseActions surah={surah} ayah={ayah} signedIn={Boolean(user)} initiallyBookmarked={bookmarked} />

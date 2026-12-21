@@ -3,6 +3,7 @@ import { getCurated } from "@/lib/analysis/curated";
 import { getAdjacentKeys, getRoot, getRootIndex, getVerse, resolveLocations, search } from "@/lib/quran/data";
 import { normalizeArabic } from "@/lib/quran/arabic";
 import { describeSegment, spacedRoot } from "@/lib/quran/morphology";
+import { getVersePatterns } from "@/lib/quran/patterns";
 import { getSource } from "@/lib/sources/registry";
 
 /**
@@ -68,6 +69,24 @@ async function verseDocs(surah: number, ayah: number, withMorphology: boolean): 
   return docs;
 }
 
+/** Computed wording patterns for a verse (refrain, recurring phrases). Counts only: no interpretation. */
+async function patternDoc(key: string): Promise<RetrievedDoc | null> {
+  const { refrain, phrases } = await getVersePatterns(key);
+  if (!refrain && !phrases.length) return null;
+  return {
+    id: `patterns:${key}`,
+    sourceId: "qac-morphology-0.4",
+    title: `Computed wording patterns for ${key} (mechanical counts over the Quranic Arabic Corpus word forms)`,
+    content: [
+      "These are mechanical counts of repeated wording (diacritics ignored). They say where wording recurs, not what the recurrence means.",
+      refrain ? `The whole verse occurs word for word ${refrain.count} times, at: ${refrain.verses.join(", ")}` : "",
+      ...phrases.map((p) => `Phrase "${p.text}" occurs ${p.count} times in ${p.verses.length} verses, e.g. ${p.verses.slice(0, 8).join(", ")}`),
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  };
+}
+
 async function rootDoc(root: string): Promise<RetrievedDoc | null> {
   const entry = await getRoot(root);
   if (!entry) return null;
@@ -103,6 +122,7 @@ export async function retrieve({ question, verseKey }: { question: string; verse
   if (verseKey) {
     const [s, a] = verseKey.split(":").map(Number);
     (await verseDocs(s, a, true)).forEach(add);
+    add(await patternDoc(`${s}:${a}`));
     // Root profiles for every word of the verse in focus (lexical engine).
     const focus = await getVerse(s, a);
     for (const r of new Set((focus?.words ?? []).map((w) => w.root).filter(Boolean) as string[])) add(await rootDoc(r));

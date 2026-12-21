@@ -107,7 +107,7 @@ Default plans (editable in `/admin`): Explorer (free), Researcher $9.99/mo or $8
 ## Tests
 
 ```bash
-npm test                                   # unit tests (vitest), 56 tests
+npm test                                   # unit tests (vitest), 69 tests
 npm run typecheck && npm run lint
 DATABASE_URL=postgresql://postgres@localhost:5432/postgres npm run test:db   # migrations + RLS (throwaway DB)
 npm run build && npm start &               # then:
@@ -128,6 +128,16 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 - **Particles** (`/particles`): all 104 particles the Corpus tags (40 tag types), each with its written forms and every
   occurrence, linked from the word analysis. Items without a Corpus lemma (Quranic initials, addressee marker) are listed
   by written form and say so.
+- **Patterns** (`/patterns`): what can be detected mechanically in the text, computed at build time by
+  `src/lib/quran/patterns-build.ts`:
+  - *refrains*: 96 verses repeated word for word (e.g. 55:13, 31 times);
+  - *recurring phrases*: the 240 most prominent 3 to 8 word sequences (fragments of an equally frequent longer phrase are dropped);
+  - *root pairs*: 80 pairs of roots that share a verse far more often than chance (pointwise mutual information, at least 15 shared verses);
+  - *verse endings*: the final written letter of every verse per surah (a letter count, not a phonetic rhyme analysis).
+
+  Each has a detail page listing its verses; the verse page shows the refrain and phrases a verse belongs to, and the
+  Companion receives them as a citable document. **These are counts, not interpretations**: the pages say so, attach no
+  meaning to a repetition, and make no numerical-miracle claims.
 - **Practice** (`/learn`): a root quiz for any surah ("which root is this word built on?"), generated only from Corpus
   data. Answers are never sent to the browser; the server rebuilds the quiz from its seed to score it and saves the
   result for signed-in users (shown on the dashboard).
@@ -151,11 +161,11 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
   Inline citations are checked on the server, and unverified ones are flagged in red. A "How did you arrive at this meaning?" mode gives a 7-step
   explanation. Conversations, citations and usage are persisted, with a per-plan daily quota and a burst limit.
 - **Admin**: statistics, plan price, quota and Stripe price editing, and an audit log.
-- **HTTP semantics**: real 404s for unknown routes, surahs, verses and roots. Security headers are set.
+- **HTTP semantics**: real 404s for unknown routes, surahs, verses, roots, particles and patterns. Security headers are set.
 
 ## What was tested
 
-- Unit (vitest, 56 tests): root quiz (deterministic, answers match Corpus roots, server-side scoring); particles index
+- Unit (vitest, 69 tests): pattern detection (synthetic cases, and the real text: 55:13 ×31, 77:15 ×11, endings cover all 6,236 verses); root quiz (deterministic, answers match Corpus roots, server-side scoring); particles index
   totals; surah profile; Tanzil word alignment and basmala headings; Tanzil text byte-identical to the source file; ar/en key and placeholder parity; morphology parsing of the real 96:1 rows (including
   the preposition-vs-plural `P` case); Arabic normalization; data integrity (114 surahs, 6,236 verses; root قرأ = 88
   occurrences, matching the Corpus); search; related verses; route validation; rate limiting; entitlement grace
@@ -164,7 +174,7 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 - Database: all migrations, the seed and the RLS tests on PostgreSQL 16. Users cannot read each other's data,
   cannot forge subscriptions, and cannot promote themselves; anonymous users read plans but not notes; the service
   role writes billing data.
-- Browser (Playwright, Chromium): both directions, the reader, word selection, the root page, search, a 404, pricing, a
+- Browser (Playwright, Chromium): both directions, the reader, word selection, the root page, search, particles, patterns (index, refrain, root pair, verse links), the surah profile, the quiz, a 404, pricing, a
   language switch in both directions keeping path and query, the signed-out redirect, mobile overflow, and no client errors.
   The screenshots were reviewed by eye.
 - **Not tested live:** Supabase Auth against a real project, Stripe in test mode, and Anthropic API calls. No keys were
@@ -180,6 +190,10 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
   concept maps and PDF reports. The database tables exist and the UI does not offer these yet.
 - Curated analysis exists only for 96:1 and awaits scholarly review. No translations of the Quran are shown, because
   no translation with a redistribution licence has been integrated yet.
+- **Patterns are surface-level**: matching ignores diacritics, so a phrase can group occurrences with different case
+  endings; root pairs work at root level (ن ه ر covers both نهار and أنهار); verse endings count letters, not sounds.
+  Ring structure, thematic sections and Makki/Madani style comparisons are not attempted, because they need scholarly
+  judgement and sourced references, not counting.
 - AI retrieval is lexical (roots, references, normalized text). Next step: pgvector embeddings over licensed
   tafsir and lexicon texts.
 - In-memory rate limiting is per server instance. Use Redis or Upstash in multi-instance deployments.

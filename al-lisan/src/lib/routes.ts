@@ -11,9 +11,11 @@ export type RouteData = {
   roots: Set<string>;
   /** set of "<POS>|<lemma>" particle keys */
   particles: Set<string>;
+  /** set of "<kind>|<id>" pattern keys, kind = refrain | phrase | pair */
+  patterns: Set<string>;
 };
 
-const STATIC = new Set(["", "quran", "particles", "learn", "search", "sources", "pricing", "assistant", "dashboard", "admin"]);
+const STATIC = new Set(["", "quran", "particles", "patterns", "learn", "search", "sources", "pricing", "assistant", "dashboard", "admin"]);
 const AUTH = new Set(["login", "signup", "forgot", "update-password"]);
 const PROTECTED = new Set(["dashboard", "admin"]);
 
@@ -41,6 +43,9 @@ export function checkRoute(segments: string[], data: RouteData): RouteCheck {
   }
   if (head === "particles" && a !== undefined) {
     return b !== undefined && data.particles.has(`${a}|${b}`) ? "ok" : "not-found";
+  }
+  if (head === "patterns" && a !== undefined) {
+    return b !== undefined && data.patterns.has(`${a}|${b}`) ? "ok" : "not-found";
   }
   if (head === "auth") {
     return a !== undefined && b === undefined && AUTH.has(a) ? "ok" : "not-found";

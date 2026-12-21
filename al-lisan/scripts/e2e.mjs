@@ -82,6 +82,28 @@ for (const [locale, dir] of [["ar", "rtl"], ["en", "ltr"]]) {
     assert((await page.getByTestId("particle-occurrences").locator("li").count()) > 0, "no occurrences");
   });
 
+  await check("patterns index, a refrain, a phrase and a root pair", async () => {
+    const res = await page.goto(`${BASE}/${locale}/patterns`);
+    assert(res.status() === 200, `status ${res.status()}`);
+    assert((await page.getByTestId("patterns-phrases").locator("a").count()) === 240, "expected 240 phrases");
+    assert((await page.getByTestId("patterns-pairs").locator("a").count()) === 80, "expected 80 root pairs");
+    assert((await page.getByTestId("patterns-endings").locator("tbody tr").count()) === 114, "expected 114 surahs");
+    await shot(`${locale}-patterns`, { fullPage: true });
+    await page.goto(`${BASE}/${locale}/patterns/refrain/55-13`);
+    assert((await page.getByTestId("pattern-verses").locator("li").count()) === 31, "55:13 should list 31 verses");
+    await page.goto(`${BASE}/${locale}/patterns/pair/${encodeURIComponent("شمس-قمر")}`);
+    assert((await page.getByTestId("pattern-verses").locator("li").count()) > 0, "no verses for the pair");
+    await shot(`${locale}-pattern-pair`);
+    const bad = await page.goto(`${BASE}/${locale}/patterns/refrain/1-1`);
+    assert(bad.status() === 404, `unknown refrain status ${bad.status()}`);
+  });
+
+  await check("verse page links its refrain and recurring phrases", async () => {
+    await page.goto(`${BASE}/${locale}/quran/55/13`);
+    await page.getByTestId("verse-patterns").locator('a[href*="/patterns/refrain/55-13"]').click();
+    await page.waitForURL(/\/patterns\/refrain\/55-13/);
+  });
+
   await check("word analysis links a particle segment to its page", async () => {
     await page.goto(`${BASE}/${locale}/quran/96/1?w=2`);
     await page.locator('a[href*="/particles/P/"]').first().click();
