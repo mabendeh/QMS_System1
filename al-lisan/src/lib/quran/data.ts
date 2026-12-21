@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { normalizeArabic } from "./arabic";
 import { parseWord, type ParsedWord } from "./morphology";
-import type { RawVerse, RootEntry, SurahMeta } from "./types";
+import type { ParticleEntry, RawVerse, RootEntry, SurahMeta } from "./types";
 
 /**
  * Server-side access to the generated Quran data (see scripts/build-data.ts).
@@ -48,7 +48,32 @@ export type Verse = {
   /** Tanzil Uthmani text, verbatim (display whole verses with this). */
   text: string;
   words: ParsedWord[];
+  /**
+   * Tanzil's own words aligned 1:1 with `words` (pause marks kept with the word before them),
+   * or null when the two sources do not align for this verse; then display `words[i].text`.
+   */
+  tanzilWords: string[] | null;
 };
+
+const letters = (s: string) => normalizeArabic(s).replace(/[^\u0621-\u064A]/g, "");
+
+/** Strict alignment: same word count and identical letter skeleton for every word. */
+export function alignTanzilWords(text: string, corpusWords: string[]): string[] | null {
+  const tokens: string[] = [];
+  let lead = ""; // marks before the first word (e.g. ۞ rubʿ al-ḥizb) stay with that word
+  for (const tok of text.split(" ")) {
+    if (!tok) continue;
+    if (/[\u0621-\u064A]/.test(tok)) {
+      tokens.push(lead + tok);
+      lead = "";
+    } else if (tokens.length === 0) lead += `${tok} `;
+    else tokens[tokens.length - 1] += ` ${tok}`; // pause/sajdah marks stay with the preceding word
+  }
+  if (lead) return null;
+  if (tokens.length !== corpusWords.length) return null;
+  for (let i = 0; i < tokens.length; i++) if (letters(tokens[i]) !== letters(corpusWords[i])) return null;
+  return tokens;
+}
 
 function toVerse(surah: number, v: RawVerse): Verse {
   const words = v.words.map((w) => parseWord(`${surah}:${v.a}:${w.n}`, w.segs));
@@ -58,6 +83,7 @@ function toVerse(surah: number, v: RawVerse): Verse {
     key: `${surah}:${v.a}`,
     text: v.t,
     words,
+    tanzilWords: alignTanzilWords(v.t, words.map((w) => w.text)),
   };
 }
 
@@ -97,6 +123,12 @@ export const getRootIndex = () => loadJson<Record<string, RootEntry>>("roots.jso
 
 export async function getRoot(root: string): Promise<RootEntry | undefined> {
   return (await getRootIndex())[root];
+}
+
+export const getParticleIndex = () => loadJson<Record<string, ParticleEntry>>("particles.json");
+
+export async function getParticle(pos: string, lemma: string): Promise<ParticleEntry | undefined> {
+  return (await getParticleIndex())[`${pos}|${lemma}`];
 }
 
 /** Resolve "s:a:w" locations to words with their verse keys (for occurrence lists). */

@@ -13,3 +13,7 @@ export function formatMoney(locale: string, usd: number): string {
 
 export const verseHref = (surah: number, ayah: number, word?: number) =>
   `/quran/${surah}/${ayah}${word ? `?w=${word}` : ""}`;
+
+/** Particle page for a segment: /particles/<POS>/<lemma> (written form when the corpus gives no lemma). */
+export const particleHref = (pos: string, lemma: string) =>
+  `/particles/${encodeURIComponent(pos)}/${encodeURIComponent(lemma)}`;

@@ -12,6 +12,7 @@
  *   data/generated/surahs.json        surah metadata, verse counts cross-checked against the corpus
  *   data/generated/surah/<n>.json     verses (Tanzil text, verbatim) -> words -> morphological segments
  *   data/generated/roots.json         root -> lemmas and every word location using it
+ *   data/generated/particles.json     "<POS>|<lemma>" -> forms and every word location (coarse tag P)
  *
  * The script never invents data: if the two sources disagree it fails loudly.
  */
@@ -54,12 +55,31 @@ function main() {
     tanzil.set(`${s}:${a}`, text);
   }
   if (tanzil.size !== 6236) throw new Error(`Expected 6236 Tanzil verses, got ${tanzil.size}`);
+  // Tanzil's text file prefixes the basmala to verse 1 of every surah except 1 and 9, where it is a
+  // heading, not part of the verse. Split it off by whole words (no character is altered), keep Tanzil's
+  // own spelling of it per surah (e.g. بِّسْمِ in 95 and 97), and fail if it is not exactly there.
+  const skeleton = (x: string) => x.replace(/\u0671/g, "\u0627").replace(/[^\u0621-\u064A]/g, "");
+  const basmalaSkeleton = skeleton(tanzil.get("1:1")!);
+  const headings = new Map<number, string>();
+  for (let s = 2; s <= 114; s++) {
+    if (s === 9) continue;
+    const words = tanzil.get(`${s}:1`)!.split(" ");
+    const head = words.slice(0, 4).join(" ");
+    if (skeleton(head) !== basmalaSkeleton || words.length < 5)
+      throw new Error(`Expected the Tanzil basmala prefix on ${s}:1`);
+    headings.set(s, head);
+    tanzil.set(`${s}:1`, words.slice(4).join(" "));
+  }
+  if (skeleton(tanzil.get("9:1")!).startsWith(basmalaSkeleton)) throw new Error("Unexpected basmala on 9:1");
+  if (headings.size !== 112) throw new Error(`Expected 112 basmala headings, got ${headings.size}`);
 
   const surahs = new Map<number, Map<number, Map<number, Seg[]>>>();
   const roots = new Map<
     string,
     { count: number; lemmas: Record<string, number>; locs: string[] }
   >();
+
+  const particles = new Map<string, { pos: string; lemma: string; lemmaFromForm: boolean; count: number; forms: Record<string, number>; locs: string[] }>();
 
   let lines = 0;
   for (const line of morph.split("\n")) {
@@ -82,6 +102,22 @@ function main() {
     words.get(w)!.push([form, tag, features ?? ""]);
 
     const feats = (features ?? "").split("|");
+    if (tag === "P") {
+      // For particles the first feature is the part-of-speech tag (corpus tagset).
+      const pos = feats[0];
+      // Some particles carry no lemma in the corpus (Quranic initials INL, addressee marker ADDR):
+      // those are keyed by their written form and flagged, never given an invented lemma.
+      const corpusLemma = feats.find((f) => f.startsWith("LEM:"))?.slice(4);
+      const lem = corpusLemma ?? form;
+      if (!pos || !lem) throw new Error(`Particle without POS at ${loc}`);
+      const key = `${pos}|${lem}`;
+      if (!particles.has(key))
+        particles.set(key, { pos, lemma: lem, lemmaFromForm: !corpusLemma, count: 0, forms: {}, locs: [] });
+      const e = particles.get(key)!;
+      e.count++;
+      e.forms[form] = (e.forms[form] ?? 0) + 1;
+      e.locs.push(`${s}:${a}:${w}`);
+    }
     const rootF = feats.find((f) => f.startsWith("ROOT:"));
     if (rootF) {
       const r = rootF.slice(5);
@@ -128,6 +164,7 @@ function main() {
         nameEn: m.translation,
         revelation: m.type,
         verses: m.total_verses,
+        basmala: headings.get(m.id) ?? null, // Tanzil's heading text; null for 1 (verse 1:1) and 9
       })),
     ),
   );
@@ -146,9 +183,10 @@ function main() {
   }
 
   writeFileSync(path.join(out, "roots.json"), JSON.stringify(Object.fromEntries(roots)));
+  writeFileSync(path.join(out, "particles.json"), JSON.stringify(Object.fromEntries(particles)));
 
   console.log(
-    `data:build ok — ${lines} segments, ${surahs.size} surahs, ${totalVerses} verses, ${roots.size} roots`,
+    `data:build ok — ${lines} segments, ${surahs.size} surahs, ${totalVerses} verses, ${roots.size} roots, ${particles.size} particles`,
   );
 }
 

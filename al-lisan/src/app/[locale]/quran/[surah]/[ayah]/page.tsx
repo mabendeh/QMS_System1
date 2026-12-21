@@ -106,7 +106,7 @@ export default async function VersePage({ params, searchParams }: Props) {
                 className={`rounded-lg px-1 transition ${i + 1 === wordIndex ? "bg-gold-50 text-emerald-800 ring-1 ring-gold-soft" : "hover:bg-emerald-50"}`}
                 scroll={false}
               >
-                {w.text}
+                {verse.tanzilWords?.[i] ?? w.text}
               </Link>{" "}
             </span>
           ))}

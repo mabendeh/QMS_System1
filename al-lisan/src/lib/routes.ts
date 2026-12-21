@@ -9,9 +9,11 @@ export type RouteData = {
   verseCounts: number[];
   /** set of known roots (Arabic letters, unspaced) */
   roots: Set<string>;
+  /** set of "<POS>|<lemma>" particle keys */
+  particles: Set<string>;
 };
 
-const STATIC = new Set(["", "quran", "search", "sources", "pricing", "assistant", "dashboard", "admin"]);
+const STATIC = new Set(["", "quran", "particles", "search", "sources", "pricing", "assistant", "dashboard", "admin"]);
 const AUTH = new Set(["login", "signup", "forgot", "update-password"]);
 const PROTECTED = new Set(["dashboard", "admin"]);
 
@@ -36,6 +38,9 @@ export function checkRoute(segments: string[], data: RouteData): RouteCheck {
   if (head === "root") {
     if (a === undefined || b !== undefined) return "not-found";
     return data.roots.has(a) ? "ok" : "not-found";
+  }
+  if (head === "particles" && a !== undefined) {
+    return b !== undefined && data.particles.has(`${a}|${b}`) ? "ok" : "not-found";
   }
   if (head === "auth") {
     return a !== undefined && b === undefined && AUTH.has(a) ? "ok" : "not-found";

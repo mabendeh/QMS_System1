@@ -73,6 +73,34 @@ for (const [locale, dir] of [["ar", "rtl"], ["en", "ltr"]]) {
     await shot(`${locale}-search`);
   });
 
+  await check("particles index and a particle page (preposition بِ)", async () => {
+    const res = await page.goto(`${BASE}/${locale}/particles`);
+    assert(res.status() === 200, `status ${res.status()}`);
+    assert((await page.locator("[data-pos]").count()) >= 30, "too few particle tags");
+    await shot(`${locale}-particles`, { fullPage: true });
+    await page.goto(`${BASE}/${locale}/particles/P/${encodeURIComponent("ب")}`);
+    assert((await page.getByTestId("particle-occurrences").locator("li").count()) > 0, "no occurrences");
+  });
+
+  await check("word analysis links a particle segment to its page", async () => {
+    await page.goto(`${BASE}/${locale}/quran/96/1?w=2`);
+    await page.locator('a[href*="/particles/P/"]').first().click();
+    await page.waitForURL(/\/particles\/P\//);
+  });
+
+  await check("surah profile shows counts for Al-Fatihah", async () => {
+    await page.goto(`${BASE}/${locale}/quran/1`);
+    await page.getByTestId("surah-profile").locator("summary").click();
+    const text = await page.getByTestId("surah-profile").textContent();
+    assert(/29|٢٩/.test(text), "word count 29 missing");
+  });
+
+  await check("verse 1 does not repeat the basmala (shown once as heading)", async () => {
+    await page.goto(`${BASE}/${locale}/quran/96`);
+    const first = await page.locator(".verse-block").first().textContent();
+    assert(!first.includes("بِسْمِ"), "basmala inside verse 1");
+  });
+
   await check("unknown verse returns HTTP 404", async () => {
     const res = await page.goto(`${BASE}/${locale}/quran/1/8`);
     assert(res.status() === 404, `status ${res.status()}`);

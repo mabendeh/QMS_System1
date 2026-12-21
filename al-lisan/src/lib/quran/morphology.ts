@@ -30,6 +30,7 @@ export const POS: Record<string, Term> = {
   SUB: { ar: "حرف مصدري", en: "Subordinating conjunction" },
   NEG: { ar: "حرف نفي", en: "Negative particle" },
   CERT: { ar: "حرف تحقيق", en: "Particle of certainty" },
+  CAUS: { ar: "حرف سببية", en: "Particle of cause" },
   COND: { ar: "أداة شرط", en: "Conditional particle" },
   INTG: { ar: "أداة استفهام", en: "Interrogative particle" },
   VOC: { ar: "حرف نداء", en: "Vocative particle" },
@@ -59,6 +60,9 @@ export const POS: Record<string, Term> = {
   DIST: { ar: "لام البعد", en: "Distance marker" },
   ADDR: { ar: "حرف خطاب", en: "Addressee marker" },
 };
+
+/** On particles, "IMPV" is the imperative particle (لام الأمر), not the imperative aspect. */
+const IMPV_PARTICLE: Term = { ar: "حرف أمر", en: "Imperative particle" };
 
 /** "ACC" is a case on nouns but the accusative particle (إنّ وأخواتها) on particles. */
 const ACC_PARTICLE: Term = { ar: "حرف نصب", en: "Accusative particle" };
@@ -176,6 +180,7 @@ export function parseSegment([form, tag, features]: Seg): ParsedSegment {
     else if (f === "PREF") seg.isPrefix = true;
     else if (f === "SUFF") seg.isSuffix = true;
     else if (f === "INDEF") seg.indefinite = true;
+    else if (f === "IMPV" && coarse === "P") setPos("IMPV", IMPV_PARTICLE);
     else if (f === "PERF" || f === "IMPF" || f === "IMPV") {
       seg.aspect = FEATURES[f];
       if (coarse === "V") setPos("V", POS.V);
@@ -238,4 +243,11 @@ export function describeSegment(seg: ParsedSegment, locale: "ar" | "en"): string
   if (seg.mood) parts.push(seg.mood[locale]);
   if (seg.indefinite) parts.push(FEATURES.INDEF[locale]);
   return parts.join(locale === "ar" ? "، " : ", ");
+}
+
+/** Label for a particle POS tag (coarse tag P), using the particle-specific readings of ACC and IMPV. */
+export function particleLabel(pos: string): Term {
+  if (pos === "ACC") return ACC_PARTICLE;
+  if (pos === "IMPV") return IMPV_PARTICLE;
+  return POS[pos] ?? { ar: pos, en: pos };
 }

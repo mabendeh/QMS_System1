@@ -121,8 +121,16 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 - **Bilingual routing and design system**: `/ar` (RTL) and `/en` (LTR) on every page, correct `lang`/`dir`, a language switch that
   keeps the current path and query, the preference saved to the profile when signed in, Arabic plural rules, Arabic-Indic numerals in Arabic.
   The Quranic text always uses the Quranic typeface and RTL direction, in both interface languages.
-- **Quran text**: the Tanzil Uthmani text (v1.1), shown verbatim wherever a whole verse appears, with credit and a link to tanzil.net
-  as its terms require. The build checks that its verse numbering matches the Corpus.
+- **Quran text**: the Tanzil Uthmani text (v1.1), unmodified, with credit and a link to tanzil.net as its terms require.
+  Tanzil's file prefixes the basmala to verse 1 of 112 surahs; the build splits it off as the surah heading by whole words
+  (keeping Tanzil's own spelling, e.g. بِّسْمِ in 95 and 97) and fails if it is not exactly there. Clickable words use
+  Tanzil's words wherever they match the Corpus segmentation letter for letter (6,230 verses).
+- **Particles** (`/particles`): all 104 particles the Corpus tags (40 tag types), each with its written forms and every
+  occurrence, linked from the word analysis. Items without a Corpus lemma (Quranic initials, addressee marker) are listed
+  by written form and say so.
+- **Surah structure**: verse and word counts, shortest and longest verse, opening initials, most frequent roots and the
+  most distinctive roots (relative frequency vs. the whole Quran with a minimum count, labelled as a vocabulary
+  statistic, not a thematic claim).
 - **Quran reader**: all 114 surahs, word-by-word links, adjustable text size, verse-by-verse or flowing mode.
 - **Word analysis workflow** (`/[locale]/quran/96/1?w=1`): for every word, the root, lemma, part of speech, verb form and pattern,
   aspect, mood, voice, case, person/gender/number, prefixes and suffixes, all from the Quranic Arabic Corpus. Also: other
@@ -160,9 +168,9 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 
 ## What is not done yet
 
-- **Word-level alignment with Tanzil**: word-by-word views use the Corpus segmentation, because the two sources split
-  words differently in 116 of 6,236 verses (mainly the disjoined letters such as الٓمٓ). A reviewed alignment table is
-  needed before Tanzil words can be clickable.
+- **Word alignment, 6 verses**: clickable words show Tanzil's spelling in 6,230 of 6,236 verses (strict 1:1 letter match
+  with the Corpus segmentation). In 2:181, 8:6, 12:39, 12:41, 13:37 and 37:130 the sources split or spell a word
+  differently, so those verses show the Corpus words; a reviewed alignment table would close the gap.
 - The tafsir library, thinker profiles (including **Yasser al-Adrqawi**: the name's exact identity and spelling must be
   verified before anything is attributed), psychology, spiritual concepts, parables, learning paths, quizzes,
   concept maps and PDF reports. The database tables exist and the UI does not offer these yet.

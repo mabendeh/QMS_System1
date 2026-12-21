@@ -4,7 +4,9 @@ import { ReaderControls } from "@/components/reader/ReaderControls";
 import { Container } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
 import { formatNumber } from "@/lib/format";
-import { getSurah, getVerse, getVerses } from "@/lib/quran/data";
+import { getSurah, getVerses } from "@/lib/quran/data";
+import { spacedRoot } from "@/lib/quran/morphology";
+import { getSurahProfile, minDistinctiveCount } from "@/lib/quran/structure";
 
 export async function generateMetadata({ params }: PageProps<"/[locale]/quran/[surah]">) {
   const { locale, surah } = await params;
@@ -21,8 +23,11 @@ export default async function SurahPage({ params }: PageProps<"/[locale]/quran/[
   if (!meta) notFound();
   const t = await getTranslations("reader");
   const verses = await getVerses(n);
-  // The basmala heading is shown from the corpus text of 1:1 (never retyped).
-  const basmala = n !== 1 && n !== 9 ? (await getVerse(1, 1))?.text : null;
+  // The basmala heading exactly as Tanzil writes it for this surah (never retyped).
+  const basmala = meta.basmala;
+  const profile = await getSurahProfile(n);
+  const tp = await getTranslations("reader.profile");
+  const num = (x: number) => formatNumber(locale, x);
 
   return (
     <Container className="py-10">
@@ -41,6 +46,60 @@ export default async function SurahPage({ params }: PageProps<"/[locale]/quran/[
         ) : null}
       </header>
 
+      {profile ? (
+        <details className="paper mb-6 px-5 py-4" data-testid="surah-profile">
+          <summary className="cursor-pointer font-display text-lg text-emerald-900">{tp("title")}</summary>
+          <dl className="mt-4 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div><dt className="text-ink-soft">{tp("verses")}</dt><dd className="text-lg">{num(profile.verses)}</dd></div>
+            <div><dt className="text-ink-soft">{tp("words")}</dt><dd className="text-lg">{num(profile.words)}</dd></div>
+            <div>
+              <dt className="text-ink-soft">{tp("shortest")}</dt>
+              <dd><Link href={`/quran/${n}/${profile.shortest.ayah}`} className="text-emerald-700 underline underline-offset-4">{tp("wordsIn", { verse: num(profile.shortest.ayah), count: num(profile.shortest.words) })}</Link></dd>
+            </div>
+            <div>
+              <dt className="text-ink-soft">{tp("longest")}</dt>
+              <dd><Link href={`/quran/${n}/${profile.longest.ayah}`} className="text-emerald-700 underline underline-offset-4">{tp("wordsIn", { verse: num(profile.longest.ayah), count: num(profile.longest.words) })}</Link></dd>
+            </div>
+            {profile.initials ? (
+              <div className="sm:col-span-2 lg:col-span-4">
+                <dt className="text-ink-soft">{tp("initials")}</dt>
+                <dd><span className="quran inline-block text-2xl" lang="ar">{profile.initials}</span></dd>
+              </div>
+            ) : null}
+          </dl>
+          <div className="mt-5 grid gap-6 lg:grid-cols-2">
+            <div>
+              <h3 className="font-display text-emerald-900">{tp("distinctive")}</h3>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {profile.distinctiveRoots.map((r) => (
+                  <li key={r.root}>
+                    <Link href={`/root/${encodeURIComponent(r.root)}`} className="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-ivory px-3 py-1 hover:border-gold-soft">
+                      <span className="ar-inline" lang="ar">{spacedRoot(r.root)}</span>
+                      <span className="text-xs text-ink-soft">×{num(r.count)} · {tp("ratio", { ratio: formatNumber(locale, r.ratio) })}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-ink-soft">{tp("distinctiveNote", { min: num(minDistinctiveCount(profile.words)) })}</p>
+            </div>
+            <div>
+              <h3 className="font-display text-emerald-900">{tp("frequent")}</h3>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {profile.frequentRoots.map((r) => (
+                  <li key={r.root}>
+                    <Link href={`/root/${encodeURIComponent(r.root)}`} className="inline-flex items-baseline gap-1.5 rounded-full border border-line bg-ivory px-3 py-1 hover:border-gold-soft">
+                      <span className="ar-inline" lang="ar">{spacedRoot(r.root)}</span>
+                      <span className="text-xs text-ink-soft">×{num(r.count)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <p className="mt-4 text-xs text-ink-soft">{tp("source")}</p>
+        </details>
+      ) : null}
+
       <ReaderControls>
         {basmala ? (
           <p className="quran quran-body mb-2 text-center text-emerald-900" lang="ar" title={t("bismillahNote")}>
@@ -53,7 +112,7 @@ export default async function SurahPage({ params }: PageProps<"/[locale]/quran/[
               {v.words.map((w, i) => (
                 <span key={w.location}>
                   <Link href={`/quran/${n}/${v.ayah}?w=${i + 1}`} className="rounded px-0.5 transition hover:bg-gold-50 hover:text-emerald-800">
-                    {w.text}
+                    {v.tanzilWords?.[i] ?? w.text}
                   </Link>{" "}
                 </span>
               ))}

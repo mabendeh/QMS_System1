@@ -47,6 +47,26 @@ describe("QAC morphology parsing", () => {
     expect(parseSegment(["كِتَٰبًا", "N", "ROOT:كتب|LEM:كِتٰب|M|INDEF|ACC"]).case?.en).toMatch(/accusative/i);
   });
 
+  it("labels the imperative lām and the particle of cause (not 'preposition')", () => {
+    const lam = parseSegment(["لِ", "P", "IMPV|PREF|LEM:لِ"]);
+    expect(lam.pos).toBe("IMPV");
+    expect(lam.aspect).toBeUndefined();
+    expect(parseSegment(["فَ", "P", "CAUS|PREF|LEM:ف"]).pos).toBe("CAUS");
+  });
+
+  it("every particle tag in the corpus has a glossary entry", async () => {
+    const { readFileSync } = await import("node:fs");
+    const unknown = new Set<string>();
+    for (const line of readFileSync("data/sources/quranic-arabic-corpus/quran-morphology.txt", "utf8").split("\n")) {
+      const [, form, tag, feats] = line.split("\t");
+      if (tag !== "P") continue;
+      const seg = parseSegment([form, tag, feats]);
+      if (seg.pos === "P" && !feats.split("|").includes("P")) unknown.add(feats.split("|")[0]);
+      seg.unknown.forEach((u) => unknown.add(u));
+    }
+    expect([...unknown]).toEqual([]);
+  });
+
   it("keeps unknown feature codes visible instead of dropping them", () => {
     expect(parseSegment(["x", "N", "ROOT:abc|ZZZ"]).unknown).toEqual(["ZZZ"]);
   });

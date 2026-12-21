@@ -16,7 +16,12 @@ function getRouteData(): RouteData | null {
     const dir = path.join(process.cwd(), "data/generated");
     const surahs = JSON.parse(readFileSync(path.join(dir, "surahs.json"), "utf8")) as { verses: number }[];
     const roots = JSON.parse(readFileSync(path.join(dir, "roots.json"), "utf8")) as Record<string, unknown>;
-    routeData = { verseCounts: surahs.map((s) => s.verses), roots: new Set(Object.keys(roots)) };
+    const particles = JSON.parse(readFileSync(path.join(dir, "particles.json"), "utf8")) as Record<string, unknown>;
+    routeData = {
+      verseCounts: surahs.map((s) => s.verses),
+      roots: new Set(Object.keys(roots)),
+      particles: new Set(Object.keys(particles)),
+    };
   } catch {
     return null; // data not built: let the pages report the problem
   }

@@ -53,7 +53,7 @@ export default async function Home({ params }: PageProps<"/[locale]">) {
                       href={`/quran/96/1?w=${i + 1}`}
                       className="rounded-lg px-1 transition hover:bg-emerald-800 hover:text-gold-soft"
                     >
-                      {w.text}
+                      {sample.tanzilWords?.[i] ?? w.text}
                     </Link>{" "}
                   </span>
                 ))}

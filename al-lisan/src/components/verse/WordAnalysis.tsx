@@ -2,9 +2,13 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import type { CuratedWord } from "@/lib/analysis/curated";
 import type { Plan } from "@/lib/billing/plans";
-import { formatNumber, verseHref } from "@/lib/format";
+import { formatNumber, particleHref, verseHref } from "@/lib/format";
 import { getRoot, resolveLocations } from "@/lib/quran/data";
 import { describeSegment, spacedRoot, type ParsedWord } from "@/lib/quran/morphology";
+
+/** Particle segments link to their particle page (lemma, or written form where the corpus gives none). */
+const segParticleHref = (s: ParsedWord["segments"][number]) =>
+  s.coarse === "P" ? particleHref(s.pos, s.lemma ?? s.form) : null;
 import { LockedNotice, Notice, SectionTitle } from "../ui";
 import { ClaimList } from "./ClaimList";
 
@@ -85,6 +89,11 @@ export async function WordAnalysis({
                   {s.isPrefix ? t("segmentPrefix") : s.isSuffix ? t("segmentSuffix") : t("segmentStem")} ·{" "}
                   {describeSegment(s, locale)}
                 </span>
+                {segParticleHref(s) ? (
+                  <Link href={segParticleHref(s)!} className="block text-xs text-emerald-700 underline underline-offset-2">
+                    {t("particleLink")}
+                  </Link>
+                ) : null}
                 {s.unknown.length ? (
                   <span className="block font-mono text-[10px] text-ink-soft" dir="ltr" title={t("unknownTags")}>
                     {s.unknown.join(" ")}

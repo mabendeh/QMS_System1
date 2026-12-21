@@ -15,7 +15,8 @@
       "signIn": "Sign in",
       "signUp": "Create account",
       "signOut": "Sign out",
-      "admin": "Admin"
+      "admin": "Admin",
+      "particles": "Particles"
     },
     "language": "Language",
     "switchTo": "العربية",
@@ -63,10 +64,22 @@
     "sampleLabel": "Try it: select any word",
     "pillarsTitle": "What you can do today",
     "pillars": {
-      "reader": { "title": "Quran reader", "body": "All 114 surahs, word-by-word, with adjustable Arabic typography." },
-      "word": { "title": "Word & root engine", "body": "Root, lemma, verb form, part of speech, case and mood for every word — from the Quranic Arabic Corpus." },
-      "context": { "title": "Context & connections", "body": "Previous and following verses, recurring roots in the passage, and verses that share vocabulary." },
-      "assistant": { "title": "Reflection Companion", "body": "An AI assistant that answers from retrieved sources, cites them, and explains how it reached a meaning." }
+      "reader": {
+        "title": "Quran reader",
+        "body": "All 114 surahs, word-by-word, with adjustable Arabic typography."
+      },
+      "word": {
+        "title": "Word & root engine",
+        "body": "Root, lemma, verb form, part of speech, case and mood for every word — from the Quranic Arabic Corpus."
+      },
+      "context": {
+        "title": "Context & connections",
+        "body": "Previous and following verses, recurring roots in the passage, and verses that share vocabulary."
+      },
+      "assistant": {
+        "title": "Reflection Companion",
+        "body": "An AI assistant that answers from retrieved sources, cites them, and explains how it reached a meaning."
+      }
     },
     "principlesTitle": "Research integrity first",
     "principlesLead": "Every statement is labelled with what kind of evidence it is. Text, linguistics, tafsir, reflection and science are never presented as interchangeable.",
@@ -88,7 +101,21 @@
     "analyse": "Analyse verse",
     "prevSurah": "Previous surah",
     "nextSurah": "Next surah",
-    "textSource": "Text: Quranic Arabic Corpus v0.4 (from the Tanzil Uthmani text)."
+    "textSource": "Text: Tanzil Uthmani v1.1 (tanzil.net). Word segmentation and analysis: Quranic Arabic Corpus v0.4.",
+    "profile": {
+      "title": "Surah structure",
+      "verses": "Verses",
+      "words": "Words",
+      "shortest": "Shortest verse",
+      "longest": "Longest verse",
+      "wordsIn": "{verse} ({count} words)",
+      "initials": "Opens with the disjoined letters",
+      "distinctive": "Most distinctive roots",
+      "distinctiveNote": "Roots used here far more often than in the Quran as a whole (relative frequency, minimum {min} occurrences). This is a statistic about vocabulary, not a statement about the surah's themes.",
+      "frequent": "Most frequent roots",
+      "source": "Computed from the Quranic Arabic Corpus word segmentation.",
+      "ratio": "{ratio}× average"
+    }
   },
   "verse": {
     "title": "{surah} · verse {ayah}",
@@ -124,7 +151,8 @@
       "sourceCorpus": "Source: Quranic Arabic Corpus v0.4. Tags can occasionally be wrong; report issues.",
       "noCuratedWord": "Not yet curated: lexical and contextual meanings for this word have not been written and reviewed. Nothing is generated in their place.",
       "unknownTags": "Uninterpreted corpus tags",
-      "distinguish": "Root ≠ meaning: a root shows the word family; the meaning in a verse is decided by context."
+      "distinguish": "Root ≠ meaning: a root shows the word family; the meaning in a verse is decided by context.",
+      "particleLink": "All uses →"
     },
     "context": {
       "heading": "Context",
@@ -163,7 +191,12 @@
     "hint": "Search by verse reference (2:255), surah name or number, Arabic root (قرأ), or an Arabic word or phrase. Diacritics are optional.",
     "submit": "Search",
     "results": "{count, plural, =0 {No results} one {# result} other {# results}}",
-    "kinds": { "verse": "Verse", "surah": "Surah", "root": "Root", "text": "Text match" },
+    "kinds": {
+      "verse": "Verse",
+      "surah": "Surah",
+      "root": "Root",
+      "text": "Text match"
+    },
     "rootCount": "{count} occurrences"
   },
   "assistant": {
@@ -289,5 +322,17 @@
     "notFoundBody": "The page you are looking for does not exist.",
     "genericTitle": "Something went wrong",
     "genericBody": "An unexpected error occurred. Please try again."
+  },
+  "particles": {
+    "title": "Particles",
+    "lead": "Every particle in the Quran (prepositions, conjunctions, negation, emphasis and more), as tagged by the Quranic Arabic Corpus. Labels are the corpus's own part-of-speech tags; the function of a particle in a given verse is decided by its context.",
+    "tag": "Corpus tag",
+    "particleCount": "{count, plural, one {# particle} other {# particles}}",
+    "uses": "{count, plural, one {# use} other {# uses}}",
+    "forms": "Written forms",
+    "occurrences": "Occurrences",
+    "noLemma": "The corpus gives no dictionary form for this item; it is listed by its written form.",
+    "allUses": "All uses of this particle",
+    "sourceNote": "Source: Quranic Arabic Corpus v0.4 (part-of-speech tags and lemmas). Counts are segments: a particle attached to a word counts once per word."
   }
 }
