@@ -13,7 +13,7 @@ export type TafsirText = {
 const base = (slug: string) => `https://raw.githubusercontent.com/spa5k/tafsir_api/${TAFSIR_RELEASE}/tafsir/${slug}`;
 
 /** One verse's comment from one work. The pinned release never changes, so responses are cached for a month. */
-async function fetchAyah(slug: string, surah: number, ayah: number): Promise<string | null> {
+export async function fetchAyah(slug: string, surah: number, ayah: number): Promise<string | null> {
   try {
     const res = await fetch(`${base(slug)}/${surah}/${ayah}.json`, { next: { revalidate: 60 * 60 * 24 * 30 } });
     if (!res.ok) return null;

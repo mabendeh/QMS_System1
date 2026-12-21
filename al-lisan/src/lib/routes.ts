@@ -15,7 +15,7 @@ export type RouteData = {
   patterns: Set<string>;
 };
 
-const STATIC = new Set(["", "quran", "particles", "patterns", "learn", "search", "sources", "pricing", "assistant", "analysis", "compare", "library", "secrets", "topics", "dashboard", "admin"]);
+const STATIC = new Set(["", "quran", "particles", "patterns", "learn", "search", "sources", "pricing", "assistant", "analysis", "compare", "library", "secrets", "topics", "study", "dashboard", "admin"]);
 const AUTH = new Set(["login", "signup", "forgot", "update-password"]);
 const PROTECTED = new Set(["dashboard", "admin"]);
 
@@ -30,6 +30,7 @@ export function checkRoute(segments: string[], data: RouteData): RouteCheck {
 
   if (head === "quran") {
     if (a === undefined) return "ok";
+    if (a === "surahs") return b === undefined ? "ok" : "not-found";
     if (!isPositiveInt(a)) return "not-found";
     const n = Number(a);
     if (n > data.verseCounts.length) return "not-found";

@@ -17,6 +17,7 @@ export async function SiteHeader() {
   const admin = user ? await isAdmin(user.id) : false;
 
   const links = [
+    { href: "/study", label: t("nav.study") },
     { href: "/quran", label: t("nav.quran") },
     { href: "/analysis", label: t("nav.analysis") },
     { href: "/topics", label: t("nav.topics") },
