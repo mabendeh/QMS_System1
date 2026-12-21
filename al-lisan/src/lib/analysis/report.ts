@@ -153,6 +153,13 @@ export const RawReportSchema = z.object({
     steps: z.array(z.object({ text, from })).max(16).default([]),
     open: z.array(text).max(10).default([]),
   }),
+  /** The gist, written last, for a general reader: what the range means and what the analysis found. */
+  S: z
+    .object({
+      gist: z.string().trim().max(1500).default(""),
+      points: z.array(z.object({ text, from })).max(6).default([]),
+    })
+    .default({ gist: "", points: [] }),
 });
 export type RawReport = z.infer<typeof RawReportSchema>;
 
@@ -173,6 +180,8 @@ export type Report = {
   /** null when the reflection mode was switched off. */
   M9: { id: string; basis: (typeof BASES)[number]; text: string; evidence: Ev }[] | null;
   M10: { concept: Traced[]; steps: Traced[]; open: string[] };
+  /** The gist and key findings; absent on reports made before it existed. */
+  S?: { gist: string; points: Traced[] };
   /** What the checks removed, so the reader can see the commentary was filtered. */
   removed: { ungrounded: number; layerLeak: number; badReference: number; badCrossRef: number; badPair: number; badAttribution: number; untraceable: number };
 };
@@ -318,6 +327,11 @@ export function validateReport(
     return out;
   };
 
+  // The gist is prose for a general reader: it may not cite a missing verse or put words in Shahrour's mouth.
+  const S = raw.S ?? { gist: "", points: [] };
+  const gistOk = !S.gist || (refsOk(S.gist) && !hasAttributionMarker(S.gist));
+  if (!gistOk) removed.badReference++;
+
   return {
     M1: { words, notes },
     M2,
@@ -331,6 +345,10 @@ export function validateReport(
     M8: { items: M8items, occasion: occasionOk ? raw.M8.occasion : { status: "none_known", text: "—" } },
     M9,
     M10: { concept: trace(raw.M10.concept), steps: trace(raw.M10.steps), open: raw.M10.open.filter((o) => refsOk(o)) },
+    S: {
+      gist: gistOk ? S.gist : "",
+      points: trace(S.points.filter((x) => (hasAttributionMarker(x.text) ? (void removed.badAttribution++, false) : true))),
+    },
     removed,
   };
 }
@@ -366,7 +384,8 @@ Return ONLY one JSON object, no text before or after it, no code fence:
  "M7": {"applies": boolean, "type": "lower"|"upper"|"lower_upper"|"single_point"|"approach"|"positive_negative"|null, "lower": string, "upper": string, "reasoning": string, "classical": string},
  "M8": {"items": [{"kind": "observation"|"interpretation", "text": string, "evidence": [string]}], "occasion": {"status": "reported"|"none_known", "text": string}},
  "M9": [{"basis": "explicit_text"|"linguistic"|"interpretive"|"personal_reflection"|"scientific_research", "text": string, "evidence": [string]}],
- "M10": {"concept": [{"text": string, "from": [string]}], "steps": [{"text": string, "from": [string]}], "open": [string]}
+ "M10": {"concept": [{"text": string, "from": [string]}], "steps": [{"text": string, "from": [string]}], "open": [string]},
+ "S": {"gist": string, "points": [{"text": string, "from": [string]}]}
 }
 Item = {"label": string, "text": string, "evidence": [string]}
 
@@ -384,13 +403,16 @@ The ten modes:
 - M9, reflection, application and present knowledge (التدبر والتطبيق): what the range may mean for human understanding and life today, and, only where it is natural, how a reading sits beside present knowledge (biology, physics, astronomy, history, sociology, psychology, neuroscience). "basis" says what each entry is: "explicit_text" (the text states it), "linguistic" (the linguistic analysis establishes it), "interpretive" (an interpretive reading suggests it), "personal_reflection", "scientific_research" (research supports the empirical claim itself). Never force a scientific link and never say that science proves an interpretation. If <reflection_mode> is "off", return [].
 - M10, research trail (كيف وصلنا إلى المعنى؟): "concept" is what the range contributes to the wider Quranic discussion, one claim per entry; "steps" are the analytical steps in order, from the wording to the conclusion; every entry lists in "from" the item ids it rests on. "open" lists what the evidence does not settle.
 
+Then the gist, written last:
+- S, the gist (الخلاصة): the first thing a reader sees. "gist" is 2 to 4 short sentences for an educated general reader: what the range says and the most important thing the analysis found, in plain words, with no technical term left unexplained and no claim that is not in the modes above. "points" are 3 to 5 key findings, one sentence each, most important first; each lists in "from" the item ids it rests on. Keep established findings and hypotheses distinct ("the usage shows…" versus "one reading suggests…").
+
 Rules for every mode:
 - M1 to M4 and the observations of M8 contain only what the text, the morphology and the counted usage show. Psychological, social, scientific or present-day remarks belong in M9; the program deletes them elsewhere.
 - Refer to a verse only as digits surah:ayah (for example 2:255), and only to verses that exist. Quote Quranic Arabic only exactly as it appears in the documents.
 - Never invent roots, grammatical rules, quotations, narrations, page references or anyone's position. Separate what is established from what is hypothesis, and say which is which.
-- If <strict_grounding> is "on", every entry of M1.notes, M2, M3 and every observation of M8 needs at least one evidence id, and every entry of M10 at least one "from" id; entries without them are deleted.
+- If <strict_grounding> is "on", every entry of M1.notes, M2, M3 and every observation of M8 needs at least one evidence id, and every entry of M10 and of S.points at least one "from" id; entries without them are deleted.
 - Edge cases: a verse repeated word for word elsewhere is analysed in this surah's context, and M8 says so; when a written form could belong to two roots, follow the morphology and note the ambiguity in M2; for a very short range, fewer entries are better than weak ones.
-- Write in the language of <answer_language> (ar = clear Modern Standard Arabic; en = English with key Arabic terms kept in Arabic script). Plain text inside strings, no Markdown. Except M1.words, each mode has at most the number of entries given in <max_items_per_mode>.`;
+- Write in the language of <answer_language> (ar = clear Modern Standard Arabic; en = English with key Arabic terms kept in Arabic script). Plain text inside strings, no Markdown. Write clearly: short sentences, one idea per entry, and explain a technical term in brackets the first time it is used. Except M1.words, each mode has at most the number of entries given in <max_items_per_mode>.`;
 
 export function buildReportTurn({
   params,
@@ -434,6 +456,7 @@ export const MODE_TITLES: Record<string, Term> = {
 
 const H: Record<string, Term> = {
   title: { ar: "تقرير تحليل", en: "Analysis report" },
+  gist: { ar: "الخلاصة", en: "The gist" },
   notice: {
     ar: "الشرح في هذا التقرير مولَّد آلياً ولم يراجعه مختص. الحقائق المحسوبة (النص، الجذور، الأدوات، مواضع الورود) مأخوذة من المدونة مباشرة. لا يتضمن التقرير أي اقتباس من كتب محمد شحرور.",
     en: "The commentary in this report is machine-generated and has not been reviewed by a specialist. The computed facts (text, roots, particles, occurrences) come directly from the corpus. The report contains no quotation from Muhammad Shahrour's books.",
@@ -466,6 +489,8 @@ export function reportToMarkdown(params: AnalysisParams, facts: Facts, stored: S
     `_${t("noTranslation")}_`,
   ];
   if (!r) out.push(`_${t("noAi")}_`);
+  if (r?.S && (r.S.gist || r.S.points.length))
+    out.push(`## ${t("gist")}`, r.S.gist, r.S.points.map((m) => `- ${m.text}${fr(m.from)}`).join("\n"));
 
   out.push(title("M1"));
   if (facts.detail)

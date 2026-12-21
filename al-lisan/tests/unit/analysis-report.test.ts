@@ -32,6 +32,7 @@ const raw = (over: Partial<RawReport> = {}): RawReport => ({
   M8: { items: [{ kind: "observation", text: "مطلع السورة.", evidence: ["verse:96:1"] }], occasion: { status: "none_known", text: "لا يُعرف." } },
   M9: [{ basis: "personal_reflection", text: "قراءة نفسية معاصرة.", evidence: [] }],
   M10: { concept: [{ text: "الأمر بالقراءة.", from: ["M2.1"] }], steps: [{ text: "الجذر ثم السياق.", from: ["M2.1", "M8.1"] }], open: [] },
+  S: { gist: "", points: [] },
   ...over,
 });
 
@@ -306,5 +307,48 @@ describe("prompt and export", () => {
     const md = reportToMarkdown(base, input.facts, { report: validateReport(raw(), c), model: "m", verification: "draft", createdAt: "" }, NO_VERIFIED_SOURCE);
     expect(md).toContain("## كيف وصلنا إلى المعنى؟");
     expect(md).toContain("1. الجذر ثم السياق. _(M2.1, M8.1)_");
+  });
+});
+
+describe("the gist (S)", () => {
+  it("keeps a grounded gist and traced points, drops untraceable points and attributions", async () => {
+    const { validateReport: v } = await import("@/lib/analysis/report");
+    const { c } = await ctxFor(base);
+    const r = v(
+      {
+        ...raw(),
+        S: {
+          gist: "الآية تأمر بالقراءة باسم الرب الخالق.",
+          points: [
+            { text: "الجذر قرأ يدل على الجمع.", from: ["M2.1"] },
+            { text: "نقطة بلا أساس.", from: [] },
+            { text: "قال شحرور إن القراءة…", from: ["M2.1"] },
+          ],
+        },
+      },
+      c,
+    );
+    expect(r.S?.gist).toBe("الآية تأمر بالقراءة باسم الرب الخالق.");
+    expect(r.S?.points.map((p) => p.text)).toEqual(["الجذر قرأ يدل على الجمع."]);
+  });
+
+  it("removes a gist that cites a verse that does not exist", async () => {
+    const { validateReport: v } = await import("@/lib/analysis/report");
+    const { c } = await ctxFor(base);
+    const r = v({ ...raw(), S: { gist: "كما في 200:1.", points: [] } }, c);
+    expect(r.S?.gist).toBe("");
+  });
+});
+
+describe("evidence highlights (no AI)", () => {
+  it("ranks the rarest roots and finds the closest verse for 33:40", async () => {
+    const { highlights } = await import("@/lib/analysis/highlights");
+    const input = (await buildAnalysisInput(at(33, 40)))!;
+    const h = highlights(input.facts);
+    expect(h.rare[0].root).toBe("ختم");
+    expect(h.rare[0].inQuran).toBe(8);
+    for (let i = 1; i < h.rare.length; i++) expect(h.rare[i].inQuran).toBeGreaterThanOrEqual(h.rare[i - 1].inQuran);
+    expect(h.pairs.map((p) => p.id)).toContain("nabi-rasul");
+    expect(h.strongest && input.facts.crossRefs.some((c) => c.key === h.strongest!.key)).toBe(true);
   });
 });

@@ -81,31 +81,36 @@ export default async function AnalysisPage({ params, searchParams }: Props) {
           <span className="mb-1 block text-ink-soft">{t("form.to")}</span>
           <input name="to" type="number" min={1} max={286} defaultValue={p?.to ?? ""} placeholder={t("form.toHint")} className={inputClass} dir="ltr" />
         </label>
-        <label className="block text-sm">
-          <span className="mb-1 block text-ink-soft">{t("form.window")}</span>
-          <select name="window" defaultValue={p?.window ?? 3} className={inputClass}>
-            {[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>
+        <label className="flex items-center gap-2 self-end pb-2 text-sm sm:col-span-2">
+          <input type="checkbox" name="scope" value="surah" defaultChecked={input?.facts.kind === "surah"} /> {t("form.wholeSurah")}
         </label>
-        <label className="block text-sm">
-          <span className="mb-1 block text-ink-soft">{t("form.depth")}</span>
-          <select name="depth" defaultValue={p?.depth ?? "deep"} className={inputClass}>
-            <option value="quick">{t("depth.quick")}</option>
-            <option value="deep">{t("depth.deep")}</option>
-            <option value="research">{t("depth.research")}</option>
-          </select>
-        </label>
-        <div className="space-y-2 text-sm sm:col-span-2">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" name="scope" value="surah" defaultChecked={input?.facts.kind === "surah"} /> {t("form.wholeSurah")}
+        <details className="text-sm sm:col-span-2 lg:col-span-4">
+          <summary className="cursor-pointer text-emerald-800">{t("form.advanced")}</summary>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="block text-sm">
+            <span className="mb-1 block text-ink-soft">{t("form.window")}</span>
+            <select name="window" defaultValue={p?.window ?? 3} className={inputClass}>
+              {[0, 1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
           </label>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" name="lenses" value="1" defaultChecked={p?.lenses ?? true} /> {t("form.lenses")}
+          <label className="block text-sm">
+            <span className="mb-1 block text-ink-soft">{t("form.depth")}</span>
+            <select name="depth" defaultValue={p?.depth ?? "deep"} className={inputClass}>
+              <option value="quick">{t("depth.quick")}</option>
+              <option value="deep">{t("depth.deep")}</option>
+              <option value="research">{t("depth.research")}</option>
+            </select>
           </label>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" name="strict" value="1" defaultChecked={p?.strict ?? true} /> {t("form.strict")}
-          </label>
-        </div>
+          <div className="space-y-2 text-sm sm:col-span-2">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="lenses" value="1" defaultChecked={p?.lenses ?? true} /> {t("form.lenses")}
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="strict" value="1" defaultChecked={p?.strict ?? true} /> {t("form.strict")}
+            </label>
+          </div>
+          </div>
+        </details>
         <div className="sm:col-span-2 lg:col-span-4">
           <button type="submit" className={buttonClass}>{t("form.submit")}</button>
         </div>

@@ -1,6 +1,7 @@
 "use client";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
+import { highlights } from "@/lib/analysis/highlights";
 import { Link } from "@/i18n/navigation";
 import type { AnalysisParams, Facts, Report, StoredReport } from "@/lib/analysis/report";
 import { formatNumber, rootHref, verseHref } from "@/lib/format";
@@ -10,7 +11,18 @@ import { ConceptMap } from "./ConceptMap";
 
 type Props = { params: AnalysisParams; facts: Facts; initial: StoredReport | null; canGenerate: boolean; aiConfigured: boolean };
 
-const MODES = ["M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10"] as const;
+/** The ten modes, grouped into five tabs so a reader meets one question at a time. */
+const GROUPS = {
+  summary: ["M10"],
+  language: ["M1", "M2", "M3"],
+  quran: ["M4", "M8"],
+  method: ["M5", "M7", "M6"],
+  reflect: ["M9"],
+} as const;
+type Group = keyof typeof GROUPS;
+const groupOf = (mode: string) => (Object.keys(GROUPS) as Group[]).find((g) => (GROUPS[g] as readonly string[]).includes(mode)) ?? "summary";
+/** Item id ("W.3", "M2.1", "M8.4"…) → its mode. */
+const modeOfItem = (id: string) => (id.startsWith("W.") ? "M1" : id.split(".")[0]);
 const spaced = (root: string) => [...root].join(" ");
 const Chip = ({ children, tone = "plain" }: { children: ReactNode; tone?: "plain" | "green" | "gold" | "red" | "id" }) => (
   <span
@@ -49,6 +61,10 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
   const num = (x: number) => formatNumber(locale, x);
   const range = facts.kind === "verse" ? `${params.surah}:${params.from}` : `${params.surah}:${params.from}-${params.to}`;
   const concepts = CONCEPTS.filter((c) => facts.concepts.includes(c.id));
+  const hl = highlights(facts);
+  const [group, setGroup] = useState<Group>("summary");
+  const [all, setAll] = useState(false);
+  const show = (mode: string) => all || groupOf(mode) === group;
 
   async function generate() {
     setBusy(true);
@@ -67,13 +83,23 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
     setBusy(false);
   }
 
+  /** Go to an item or a mode, switching tab first when it lives in another one. */
   const openMode = (id: string) => {
-    const d = document.getElementById(id)?.closest("details");
-    if (d) d.open = true;
+    const mode = id.startsWith("mode-") ? id.slice(5) : modeOfItem(id);
+    if (!all) setGroup(groupOf(mode));
+    setTimeout(() => {
+      const el = document.getElementById(id);
+      const d = el?.closest("details");
+      if (d) d.open = true;
+      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 30);
   };
   function print() {
-    document.querySelectorAll<HTMLDetailsElement>("details[data-layer]").forEach((d) => (d.open = true));
-    window.print();
+    setAll(true);
+    setTimeout(() => {
+      document.querySelectorAll<HTMLDetailsElement>("details[data-layer]").forEach((d) => (d.open = true));
+      window.print();
+    }, 50);
   }
 
   const exportQuery = new URLSearchParams({
@@ -117,7 +143,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
     ids.length ? (
       <span className="ms-2 inline-flex flex-wrap gap-1 text-xs" dir="ltr">
         {ids.map((id) => (
-          <a key={id} href={`#${id}`} onClick={() => openMode(id)} className="rounded bg-parchment px-1.5 py-0.5 text-emerald-800 underline-offset-2 hover:underline">{id}</a>
+          <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); openMode(id); }} className="rounded bg-parchment px-1.5 py-0.5 text-emerald-800 underline-offset-2 hover:underline">{id}</a>
         ))}
       </span>
     ) : (
@@ -183,15 +209,91 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
         ) : null}
       </section>
 
-      <nav aria-label={t("modesNav")} className="sticky top-16 z-20 -mx-1 flex gap-1.5 overflow-x-auto bg-ivory/95 px-1 py-2 backdrop-blur print:hidden">
-        {MODES.map((m, i) => (
-          <a key={m} href={`#mode-${m}`} onClick={() => openMode(`mode-${m}`)} className="shrink-0 rounded-full border border-line bg-paper px-3 py-1 text-sm text-emerald-900 hover:border-gold-soft">
-            {num(i + 1)}. {t(`modes.${m}`)}
-          </a>
+      <nav aria-label={t("modesNav")} className="sticky top-16 z-20 -mx-1 flex items-center gap-1.5 overflow-x-auto bg-ivory/95 px-1 py-2 backdrop-blur print:hidden" role="tablist">
+        {(Object.keys(GROUPS) as Group[]).map((g) => (
+          <button
+            key={g}
+            type="button"
+            role="tab"
+            aria-selected={!all && group === g}
+            data-testid={`group-${g}`}
+            onClick={() => { setAll(false); setGroup(g); }}
+            className={`shrink-0 rounded-full px-4 py-1.5 text-sm transition-colors ${!all && group === g ? "bg-emerald-900 text-ivory shadow-sm" : "border border-line bg-paper text-emerald-900 hover:border-gold-soft"}`}
+          >
+            {t(`groups.${g}`)}
+            <span className="ms-1.5 text-xs opacity-70">{GROUPS[g].map((m) => num(Number(m.slice(1)))).join("·")}</span>
+          </button>
         ))}
+        <button type="button" aria-pressed={all} onClick={() => setAll((x) => !x)} className={`ms-auto shrink-0 rounded-full px-3 py-1.5 text-xs ${all ? "bg-gold-50 ring-1 ring-gold-soft" : "text-ink-soft hover:text-emerald-900"}`}>
+          {t("showAll")}
+        </button>
       </nav>
 
+      {show("M10") ? (
+        <section className="paper space-y-5 p-5 sm:p-6" data-testid="gist">
+          <h2 className="font-display text-2xl text-emerald-900">{t("gistTitle")}</h2>
+          {r?.S && (r.S.gist || r.S.points.length) ? (
+            <div className="space-y-3">
+              {r.S.gist ? <p className="text-lg leading-relaxed">{r.S.gist}</p> : null}
+              {r.S.points.length ? (
+                <ol className="space-y-2">
+                  {r.S.points.map((m, i) => (
+                    <li key={i} className="flex gap-3 leading-relaxed">
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-100 text-xs text-emerald-900">{num(i + 1)}</span>
+                      <span>{m.text}{from(m.from)}</span>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+            </div>
+          ) : (
+            <p className="text-sm text-ink-soft">{r ? t("gistMissing") : t("gistPending")}</p>
+          )}
+
+          <div className="rounded-2xl bg-emerald-50 p-4" data-testid="highlights">
+            <h3 className="text-sm font-semibold text-emerald-900">{t("hl.title")}</h3>
+            <ul className="mt-3 grid gap-3 text-sm leading-relaxed sm:grid-cols-2">
+              {hl.rare.length ? (
+                <li>
+                  <span className="block text-xs text-ink-soft">{t("hl.rare")}</span>
+                  {hl.rare.map((x) => (
+                    <Link key={x.root} href={rootHref(x.root)} className="me-3 inline-flex items-baseline gap-1">
+                      <span className="ar-inline font-semibold text-emerald-800" lang="ar">{spaced(x.root)}</span>
+                      <span className="text-xs text-ink-soft">{x.onlyHere ? t("hl.onlyHere") : t("hl.times", { n: num(x.inQuran) })}</span>
+                    </Link>
+                  ))}
+                </li>
+              ) : null}
+              {hl.strongest ? (
+                <li>
+                  <span className="block text-xs text-ink-soft">{t("hl.strongest", { n: num(hl.linked) })}</span>
+                  <a href={`#mode-M4`} onClick={(e) => { e.preventDefault(); openMode("mode-M4"); }} className="font-semibold text-emerald-800 underline underline-offset-4" dir="ltr">{hl.strongest.key}</a>{" "}
+                  <span className="text-xs text-ink-soft">{t("hl.sharing")} <span className="ar-inline" lang="ar">{hl.strongest.shared.map(spaced).join("، ")}</span></span>
+                </li>
+              ) : null}
+              {hl.pairs.length ? (
+                <li>
+                  <span className="block text-xs text-ink-soft">{t("hl.pairs")}</span>
+                  {hl.pairs.map((p) => (
+                    <a key={p.id} href="#mode-M3" onClick={(e) => { e.preventDefault(); openMode("mode-M3"); }} className="me-3 inline-block">
+                      <span className="ar-inline font-semibold text-emerald-800" lang="ar">{p.a} / {p.b}</span> <span className="text-xs text-ink-soft">{t("hl.together", { n: num(p.together) })}</span>
+                    </a>
+                  ))}
+                </li>
+              ) : null}
+              <li>
+                <span className="block text-xs text-ink-soft">{t("hl.method")}</span>
+                {hl.concepts ? t("hl.concepts", { n: num(hl.concepts) }) : t("hl.noConcepts")}
+                {hl.limit ? <> · <a href="#mode-M7" onClick={(e) => { e.preventDefault(); openMode("mode-M7"); }} className="text-emerald-800 underline underline-offset-4">{t("hl.limit", { type: LIMIT_EXAMPLES.find((e) => e.type === hl.limit)!.label[locale] })}</a></> : null}
+              </li>
+            </ul>
+            <p className="mt-3 text-xs text-ink-soft">{t("hl.note")}</p>
+          </div>
+        </section>
+      ) : null}
+
       {/* 1. Linguistic analysis */}
+      {show("M1") ? (
       <Mode id="M1" n={1} title={t("modes.M1")} tag={t("tags.text")} open>
         {facts.detail ? (
           <div className="overflow-x-auto">
@@ -245,9 +347,11 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
         ) : null}
         {commentary(r ? items(r.M1.notes) : null)}
       </Mode>
+      ) : null}
 
       {/* 2. Word analysis */}
-      <Mode id="M2" n={2} title={t("modes.M2")} tag={t("tags.text")}>
+      {show("M2") ? (
+      <Mode id="M2" n={2} title={t("modes.M2")} tag={t("tags.text")} open>
         <div>
           <Sub>{t("rootsHeading")}</Sub>
           <ul className="mt-2 flex flex-wrap gap-2">
@@ -263,9 +367,11 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
         </div>
         {commentary(r ? items(r.M2) : null)}
       </Mode>
+      ) : null}
 
       {/* 3. Non-synonymy */}
-      <Mode id="M3" n={3} title={t("modes.M3")} tag={t("tags.text")}>
+      {show("M3") ? (
+      <Mode id="M3" n={3} title={t("modes.M3")} tag={t("tags.text")} open>
         <p className="text-sm text-ink-soft">{t("pairsNote")}</p>
         {facts.pairs.length ? (
           <ul className="space-y-3" data-testid="pairs">
@@ -300,9 +406,11 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
         )}
         {!r ? <p className="text-sm text-ink-soft">{t("notGenerated")}</p> : null}
       </Mode>
+      ) : null}
 
       {/* 4. Thematic tartil */}
-      <Mode id="M4" n={4} title={t("modes.M4")} tag={t("tags.text")}>
+      {show("M4") ? (
+      <Mode id="M4" n={4} title={t("modes.M4")} tag={t("tags.text")} open>
         <p className="text-sm text-ink-soft">{t("tartilNote")}</p>
         {facts.terms.length ? (
           <div className="overflow-x-auto">
@@ -360,8 +468,10 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
         )}
         {!r ? <p className="text-sm text-ink-soft">{t("notGenerated")}</p> : null}
       </Mode>
+      ) : null}
 
       {/* 5. Shahrour */}
+      {show("M5") ? (
       <Mode id="M5" n={5} title={t("modes.M5")} tag={t("tags.framework")} open>
         {facts.verifiedPassages ? (
           <Notice>{t("passagesFound", { n: num(facts.verifiedPassages) })}</Notice>
@@ -400,9 +510,11 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
         )}
         {commentary(r ? items(r.M5, (k) => <Chip tone="green">{t(`principles.${r.M5[k].principle}`)}</Chip>) : null)}
       </Mode>
+      ) : null}
 
       {/* 6. Comparison */}
-      <Mode id="M6" n={6} title={t("modes.M6")} tag={t("tags.summary")}>
+      {show("M6") ? (
+      <Mode id="M6" n={6} title={t("modes.M6")} tag={t("tags.summary")} open>
         <p className="text-sm text-ink-soft">{t("schoolsNote")}</p>
         {!r ? (
           <p className="text-sm text-ink-soft">{t("notGenerated")}</p>
@@ -421,9 +533,11 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
           </>
         )}
       </Mode>
+      ) : null}
 
       {/* 7. Theory of limits */}
-      <Mode id="M7" n={7} title={t("modes.M7")} tag={t("tags.framework")}>
+      {show("M7") ? (
+      <Mode id="M7" n={7} title={t("modes.M7")} tag={t("tags.framework")} open>
         <p className="text-sm text-ink-soft">{t("limitsNote")}</p>
         {facts.limitExample ? (
           <Notice tone="warn">
@@ -449,9 +563,11 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
           </div>
         )}
       </Mode>
+      ) : null}
 
       {/* 8. Context and structure */}
-      <Mode id="M8" n={8} title={t("modes.M8")} tag={t("tags.text")}>
+      {show("M8") ? (
+      <Mode id="M8" n={8} title={t("modes.M8")} tag={t("tags.text")} open>
         {commentary(
           r ? (
             <>
@@ -465,9 +581,11 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
           ) : null,
         )}
       </Mode>
+      ) : null}
 
       {/* 9. Reflection */}
-      <Mode id="M9" n={9} title={t("modes.M9")} tag={t("tags.reading")}>
+      {show("M9") ? (
+      <Mode id="M9" n={9} title={t("modes.M9")} tag={t("tags.reading")} open>
         <Notice tone="warn">{t("reflectionNote")}</Notice>
         {!r ? (
           <p className="text-sm text-ink-soft">{t("notGenerated")}</p>
@@ -477,8 +595,10 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
           items(r.M9, (k) => <Chip tone={r.M9![k].basis === "explicit_text" || r.M9![k].basis === "linguistic" ? "green" : r.M9![k].basis === "scientific_research" ? "gold" : "plain"}>{t(`bases.${r.M9![k].basis}`)}</Chip>)
         )}
       </Mode>
+      ) : null}
 
       {/* 10. Research trail */}
+      {show("M10") ? (
       <Mode id="M10" n={10} title={t("modes.M10")} tag={t("tags.summary")} open>
         {!r ? (
           <p className="text-sm text-ink-soft">{t("notGenerated")}</p>
@@ -503,6 +623,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
           </>
         )}
       </Mode>
+      ) : null}
       {stored ? <p className="text-xs text-ink-soft" dir="ltr">{stored.model}</p> : null}
     </div>
   );

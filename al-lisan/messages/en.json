@@ -416,7 +416,8 @@
       "wholeSurah": "The whole surah",
       "lenses": "Include reflection and contemporary knowledge",
       "strict": "Strict grounding: remove every item without evidence",
-      "submit": "Show analysis"
+      "submit": "Show analysis",
+      "advanced": "Advanced options (context, depth, present-day reading, strict evidence)"
     },
     "depth": {
       "quick": "Quick",
@@ -562,7 +563,33 @@
     "steps": "Research steps, in order",
     "open": "What the evidence does not settle",
     "linkVerse": "Analyse this verse in the analysis engine",
-    "linkSurah": "Analyse the whole surah in the analysis engine"
+    "linkSurah": "Analyse the whole surah in the analysis engine",
+    "groups": {
+      "summary": "The gist",
+      "language": "Language",
+      "quran": "Quran by Quran",
+      "method": "Shahrour's method",
+      "reflect": "Reflection"
+    },
+    "showAll": "Show every section",
+    "gistTitle": "The gist",
+    "gistPending": "A short plain-language summary and the key findings appear here once the analysis is generated. What follows is counted from the corpus and is available now.",
+    "gistMissing": "This analysis was generated before the gist existed. Generate it again to get one.",
+    "hl": {
+      "title": "What the data says before any interpretation",
+      "rare": "The range's rarest roots in the Quran",
+      "onlyHere": "occurs only here",
+      "times": "{n} times in the Quran",
+      "strongest": "Closest verse by shared words (of {n} linked verses)",
+      "sharing": "sharing",
+      "pairs": "Near-synonyms worth testing",
+      "together": "together in {n} verses",
+      "method": "Shahrour's method",
+      "concepts": "{n} of his concepts bear on this range",
+      "noConcepts": "None of the documented concepts in the library bears on this range",
+      "limit": "Example for the theory of limits: {type}",
+      "note": "Everything in this box is counted automatically from the corpus and contains no opinion."
+    }
   },
   "compare": {
     "title": "Word comparison: testing synonymy",
