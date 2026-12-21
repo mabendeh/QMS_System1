@@ -132,7 +132,7 @@
     "curatedStatus": "Editorial draft — awaiting scholarly review",
     "curatedStatusReviewed": "Reviewed",
     "curatedSummary": "Overview",
-    "noCurated": "No curated analysis exists for this verse yet. The morphology below comes directly from the corpus; interpretive layers are added only after review.",
+    "noCurated": "No curated analysis exists for this verse yet. The commentators below are quoted verbatim from their works, and the morphology comes directly from the corpus.",
     "parallel": "Show the other language alongside",
     "analysis": {
       "heading": "Word analysis",
@@ -569,7 +569,8 @@
       "language": "Language",
       "quran": "Quran by Quran",
       "method": "Shahrour's method",
-      "reflect": "Reflection"
+      "reflect": "Reflection",
+      "tafsir": "Commentators"
     },
     "showAll": "Show every section",
     "gistTitle": "The gist",
@@ -732,5 +733,21 @@
     "open": "Open verse",
     "context": "Analyse with context",
     "pages": "Pages"
+  },
+  "tafsir": {
+    "heading": "What the commentators said",
+    "lead": "The tafsir texts as their authors wrote them, unabridged and not paraphrased. Pick a commentator, or compare them.",
+    "pick": "Pick a tafsir",
+    "compare": "Compare tafsirs",
+    "readAll": "Read the full text",
+    "collapse": "Collapse",
+    "none": "No tafsir text is available for this verse in the connected sources.",
+    "died": "d. {ah} AH / {ce} CE",
+    "filedUnder": "This work explains this verse together with the verses before it; the text is filed under verse {a}.",
+    "source": "Texts from the open tafsir collection (release {release}), verse {surah}:{ayah}. Their authors are classical scholars whose works are in the public domain.",
+    "tab": "Commentators",
+    "aiOff": "The engine uses no AI. The evidence below is counted from the corpus, and the commentary is quoted verbatim from the classical tafsirs.",
+    "toTafsir": "Read the commentators",
+    "rangeNote": "Tafsirs are shown verse by verse. Pick a verse:"
   }
 }

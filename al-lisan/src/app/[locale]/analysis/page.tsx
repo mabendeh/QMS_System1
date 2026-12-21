@@ -1,5 +1,9 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AnalysisView } from "@/components/analysis/AnalysisView";
+import { TafsirPanel } from "@/components/tafsir/TafsirPanel";
+import { Link } from "@/i18n/navigation";
+import { getAllTafsirs } from "@/lib/tafsir/fetch";
+import { formatNumber } from "@/lib/format";
 import { buttonClass, Container, inputClass, Notice } from "@/components/ui";
 import { isAIConfigured } from "@/lib/ai";
 import { normalizeParams, reportKey } from "@/lib/analysis/report";
@@ -53,6 +57,10 @@ export default async function AnalysisPage({ params, searchParams }: Props) {
 
   const input = p ? await buildAnalysisInput(p, { passages: await getVerifiedPassages() }) : null;
   const stored = p && input ? await getStoredReport(p) : null;
+  // Tafsirs are verse by verse: the verse shown is ?tv= within the range (its first verse by default).
+  const tv = p ? Math.min(Math.max(Number(one(sp.tv)) || p.from, p.from), p.to) : 0;
+  const tafsirTexts = p && input ? await getAllTafsirs(p.surah, tv) : null;
+  const tt = await getTranslations("tafsir");
   const user = await getCurrentUser();
   const canGenerate = Boolean(user) || (!isSupabaseConfigured() && process.env.AI_ALLOW_ANONYMOUS === "true");
 
@@ -122,7 +130,36 @@ export default async function AnalysisPage({ params, searchParams }: Props) {
         ) : !p || !input ? (
           <Notice tone="warn">{t("badRange")}</Notice>
         ) : (
-          <AnalysisView key={reportKey(p)} params={p} facts={input.facts} initial={stored} canGenerate={canGenerate} aiConfigured={isAIConfigured()} />
+          <AnalysisView
+            key={reportKey(p)}
+            params={p}
+            facts={input.facts}
+            initial={stored}
+            canGenerate={canGenerate}
+            aiConfigured={isAIConfigured()}
+            tafsir={
+              tafsirTexts ? (
+                <>
+                  {p.to > p.from ? (
+                    <nav aria-label={tt("rangeNote")} className="flex flex-wrap items-center gap-1.5 text-sm">
+                      <span className="text-ink-soft">{tt("rangeNote")}</span>
+                      {Array.from({ length: Math.min(p.to - p.from + 1, 40) }, (_, i) => p.from + i).map((a) => (
+                        <Link
+                          key={a}
+                          href={{ pathname: "/analysis", query: { surah: String(p.surah), from: String(p.from), to: String(p.to), tv: String(a) } }}
+                          aria-current={a === tv ? "true" : undefined}
+                          className={`min-w-8 rounded-full px-2.5 py-1 text-center tabular-nums ${a === tv ? "bg-emerald-900 text-ivory" : "border border-line bg-paper hover:border-gold-soft"}`}
+                        >
+                          {formatNumber(locale, a)}
+                        </Link>
+                      ))}
+                    </nav>
+                  ) : null}
+                  <TafsirPanel key={tv} texts={tafsirTexts.map(({ source, text, filedUnder }) => ({ source, text, filedUnder }))} surah={p.surah} ayah={tv} />
+                </>
+              ) : undefined
+            }
+          />
         )}
       </div>
     </Container>

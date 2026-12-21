@@ -9,11 +9,12 @@ import { CONCEPTS, LIMIT_EXAMPLES, NO_VERIFIED_SOURCE, SUMMARY_STATUS } from "@/
 import { buttonClass, buttonGhostClass, Notice } from "../ui";
 import { ConceptMap } from "./ConceptMap";
 
-type Props = { params: AnalysisParams; facts: Facts; initial: StoredReport | null; canGenerate: boolean; aiConfigured: boolean };
+type Props = { params: AnalysisParams; facts: Facts; initial: StoredReport | null; canGenerate: boolean; aiConfigured: boolean; tafsir?: ReactNode };
 
 /** The ten modes, grouped into five tabs so a reader meets one question at a time. */
 const GROUPS = {
   summary: ["M10"],
+  tafsir: ["M6"],
   language: ["M1", "M2", "M3"],
   quran: ["M4", "M8"],
   method: ["M5", "M7", "M6"],
@@ -51,8 +52,9 @@ function Mode({ id, n, title, tag, open, children }: { id: string; n: number; ti
 const Sub = ({ children }: { children: ReactNode }) => <h3 className="text-sm font-medium text-ink-soft">{children}</h3>;
 
 /** The analysis of a verse, passage or surah in ten modes: computed evidence always, commentary once generated. */
-export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured }: Props) {
+export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured, tafsir }: Props) {
   const t = useTranslations("analysis");
+  const tt = useTranslations("tafsir");
   const locale = useLocale() as "ar" | "en";
   const [stored, setStored] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -64,7 +66,12 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
   const hl = highlights(facts);
   const [group, setGroup] = useState<Group>("summary");
   const [all, setAll] = useState(false);
-  const show = (mode: string) => all || groupOf(mode) === group;
+  /** Without the AI layer, modes that would hold only model commentary are left out rather than shown empty. */
+  const aiOnly = new Set(["M6", "M8", "M9", "M10"]);
+  const show = (mode: string) =>
+    (all || groupOf(mode) === group) && (aiConfigured || !!r || !(aiOnly.has(mode) || (mode === "M7" && !facts.limitExample)));
+  const showGroup = (g: Group) => all || group === g;
+  const pending = aiConfigured ? <p className="text-sm text-ink-soft">{t("notGenerated")}</p> : null;
 
   async function generate() {
     setBusy(true);
@@ -133,10 +140,10 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
       ))}
     </ul>
   );
-  const commentary = (children: ReactNode) => (
+  const commentary = (children: ReactNode) => (!r && !aiConfigured ? null :
     <div className="space-y-3">
       <Sub>{t("commentary")}</Sub>
-      {r ? children : <p className="text-sm text-ink-soft">{t("notGenerated")}</p>}
+      {r ? children : pending}
     </div>
   );
   const from = (ids: string[]) =>
@@ -164,7 +171,10 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
         {r ? (
           <Notice tone="warn">{stored?.verification === "reviewed" ? t("reviewed") : t("disclaimer")}</Notice>
         ) : !aiConfigured ? (
-          <Notice>{t("notConfigured")}</Notice>
+          <Notice>
+            {tt("aiOff")}{" "}
+            {tafsir ? <button type="button" onClick={() => { setAll(false); setGroup("tafsir"); }} className="font-medium text-emerald-700 underline underline-offset-4">{tt("toTafsir")}</button> : null}
+          </Notice>
         ) : !canGenerate ? (
           <Notice>
             {t("errors.signIn")}{" "}
@@ -210,7 +220,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
       </section>
 
       <nav aria-label={t("modesNav")} className="sticky top-16 z-20 -mx-1 flex items-center gap-1.5 overflow-x-auto bg-ivory/95 px-1 py-2 backdrop-blur print:hidden" role="tablist">
-        {(Object.keys(GROUPS) as Group[]).map((g) => (
+        {(Object.keys(GROUPS) as Group[]).filter((g) => g !== "tafsir" || tafsir).map((g) => (
           <button
             key={g}
             type="button"
@@ -229,7 +239,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
         </button>
       </nav>
 
-      {show("M10") ? (
+      {showGroup("summary") ? (
         <section className="paper space-y-5 p-5 sm:p-6" data-testid="gist">
           <h2 className="font-display text-2xl text-emerald-900">{t("gistTitle")}</h2>
           {r?.S && (r.S.gist || r.S.points.length) ? (
@@ -247,7 +257,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
               ) : null}
             </div>
           ) : (
-            <p className="text-sm text-ink-soft">{r ? t("gistMissing") : t("gistPending")}</p>
+            aiConfigured || r ? <p className="text-sm text-ink-soft">{r ? t("gistMissing") : t("gistPending")}</p> : null
           )}
 
           <div className="rounded-2xl bg-emerald-50 p-4" data-testid="highlights">
@@ -293,6 +303,14 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
       ) : null}
 
       {/* 1. Linguistic analysis */}
+      {showGroup("tafsir") && tafsir ? (
+        <section className="paper space-y-4 p-5 sm:p-6" data-testid="analysis-tafsir">
+          <h2 className="font-display text-2xl text-emerald-900">{tt("heading")}</h2>
+          <p className="text-sm text-ink-soft">{tt("lead")}</p>
+          {tafsir}
+        </section>
+      ) : null}
+
       {show("M1") ? (
       <Mode id="M1" n={1} title={t("modes.M1")} tag={t("tags.text")} open>
         {facts.detail ? (
@@ -404,7 +422,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
         ) : (
           <p className="text-sm text-ink-soft">{t("noPairs")}</p>
         )}
-        {!r ? <p className="text-sm text-ink-soft">{t("notGenerated")}</p> : null}
+        {!r ? pending : null}
       </Mode>
       ) : null}
 
@@ -466,7 +484,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
         ) : (
           <p className="text-sm text-ink-soft">{t("noCross")}</p>
         )}
-        {!r ? <p className="text-sm text-ink-soft">{t("notGenerated")}</p> : null}
+        {!r ? pending : null}
       </Mode>
       ) : null}
 
@@ -517,7 +535,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
       <Mode id="M6" n={6} title={t("modes.M6")} tag={t("tags.summary")} open>
         <p className="text-sm text-ink-soft">{t("schoolsNote")}</p>
         {!r ? (
-          <p className="text-sm text-ink-soft">{t("notGenerated")}</p>
+          pending
         ) : !r.M6.disagreement ? (
           <p>{t("noDisagreement")}</p>
         ) : (
@@ -545,7 +563,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
           </Notice>
         ) : null}
         {!r ? (
-          <p className="text-sm text-ink-soft">{t("notGenerated")}</p>
+          pending
         ) : !r.M7.applies ? (
           <p>{t("limitsNo")} {r.M7.reasoning}</p>
         ) : (
@@ -588,7 +606,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
       <Mode id="M9" n={9} title={t("modes.M9")} tag={t("tags.reading")} open>
         <Notice tone="warn">{t("reflectionNote")}</Notice>
         {!r ? (
-          <p className="text-sm text-ink-soft">{t("notGenerated")}</p>
+          pending
         ) : r.M9 === null ? (
           <p className="text-sm text-ink-soft">{t("reflectionOff")}</p>
         ) : (
@@ -601,7 +619,7 @@ export function AnalysisView({ params, facts, initial, canGenerate, aiConfigured
       {show("M10") ? (
       <Mode id="M10" n={10} title={t("modes.M10")} tag={t("tags.summary")} open>
         {!r ? (
-          <p className="text-sm text-ink-soft">{t("notGenerated")}</p>
+          pending
         ) : (
           <>
             <div>

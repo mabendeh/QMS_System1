@@ -13,6 +13,8 @@ import { spacedRoot } from "@/lib/quran/morphology";
 import { getVersePatterns } from "@/lib/quran/patterns";
 import { getRelatedVerses, getRepeatedRootsInPassage } from "@/lib/quran/related";
 import { getCurrentUser, getSupabase } from "@/lib/supabase/server";
+import { TafsirPanel } from "@/components/tafsir/TafsirPanel";
+import { getAllTafsirs } from "@/lib/tafsir/fetch";
 
 type Props = PageProps<"/[locale]/quran/[surah]/[ayah]">;
 
@@ -36,6 +38,8 @@ export default async function VersePage({ params, searchParams }: Props) {
   if (!verse || !meta) notFound();
 
   const t = await getTranslations("verse");
+  const tt = await getTranslations("tafsir");
+  const tafsirs = await getAllTafsirs(surah, ayah);
   const tc = await getTranslations("common");
   const ta = await getTranslations("analysis");
   const wordIndex = Math.min(Math.max(Number(sp.w) || 1, 1), verse.words.length);
@@ -144,6 +148,11 @@ export default async function VersePage({ params, searchParams }: Props) {
           <Notice>{t("noCurated")}</Notice>
         </div>
       )}
+
+      <Card className="mt-6" id="tafsir">
+        <SectionTitle sub={tt("lead")}>{tt("heading")}</SectionTitle>
+        <TafsirPanel texts={tafsirs.map(({ source, text, filedUnder }) => ({ source, text, filedUnder }))} surah={surah} ayah={ayah} />
+      </Card>
 
       <div className="mt-6">
         <Link href={{ pathname: "/analysis", query: { surah: String(surah), from: String(ayah), to: String(ayah) } }} className={buttonClass} data-testid="analysis-link">

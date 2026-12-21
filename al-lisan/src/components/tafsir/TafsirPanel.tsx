@@ -1,0 +1,103 @@
+"use client";
+
+import { useLocale, useTranslations } from "next-intl";
+import { useState, type ReactNode } from "react";
+import { toArabicDigits } from "@/lib/quran/arabic";
+import { KIND_LABEL, TAFSIR_COLLECTION_URL, TAFSIR_RELEASE, type TafsirSource } from "@/lib/tafsir/sources";
+
+export type PanelText = { source: TafsirSource; text: string | null; filedUnder: number | null };
+
+/** Quranic quotations inside a commentary (﴿…﴾) set in the Quran face, so text and comment stay distinct. */
+function render(text: string): ReactNode[] {
+  return text.split(/(﴿[^﴾]{1,600}﴾)/g).map((part, i) =>
+    part.startsWith("﴿") ? (
+      <span key={i} className="quran rounded bg-emerald-50 px-1 text-[1.15em] text-emerald-950" lang="ar">{part}</span>
+    ) : (
+      <span key={i}>{part}</span>
+    ),
+  );
+}
+
+export function TafsirPanel({ texts, surah, ayah }: { texts: PanelText[]; surah: number; ayah: number }) {
+  const t = useTranslations("tafsir");
+  const locale = useLocale() as "ar" | "en";
+  const available = texts.filter((x) => x.text);
+  const [id, setId] = useState(available[0]?.source.id ?? texts[0]?.source.id);
+  const [open, setOpen] = useState(false);
+  const [compare, setCompare] = useState(false);
+  /** Years and verse numbers: digits only, no thousands separator. */
+  const num = (n: number) => (locale === "ar" ? toArabicDigits(n) : String(n));
+  const long = (text: string) => text.length > 700;
+  const current = texts.find((x) => x.source.id === id);
+
+  if (!available.length) return <p className="text-sm text-ink-soft">{t("none")}</p>;
+
+  const meta = (s: TafsirSource) => (
+    <span className="text-xs text-ink-soft">
+      {s.author[locale]} · {t("died", { ah: num(s.died.ah), ce: num(s.died.ce) })}
+    </span>
+  );
+
+  return (
+    <div data-testid="tafsir-panel" lang="ar">
+      <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={t("pick")}>
+        {texts.map(({ source: s, text }) => (
+          <button
+            key={s.id}
+            type="button"
+            role="tab"
+            aria-selected={!compare && id === s.id}
+            disabled={!text}
+            onClick={() => { setId(s.id); setCompare(false); setOpen(false); }}
+            className={`rounded-full px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${!compare && id === s.id ? "bg-emerald-900 text-ivory shadow-sm" : "border border-line bg-paper text-emerald-900 hover:border-gold-soft"}`}
+          >
+            {s.author[locale]}
+          </button>
+        ))}
+        <button type="button" aria-pressed={compare} onClick={() => setCompare((c) => !c)} className={`ms-auto rounded-full px-3 py-1.5 text-xs ${compare ? "bg-gold-50 ring-1 ring-gold-soft" : "text-ink-soft hover:text-emerald-900"}`}>
+          {t("compare")}
+        </button>
+      </div>
+
+      {compare ? (
+        <ul className="mt-4 grid gap-3 md:grid-cols-2" data-testid="tafsir-compare">
+          {available.map(({ source: s, text, filedUnder }) => (
+            <li key={s.id} className="rounded-2xl border border-line bg-paper p-4">
+              <p className="flex flex-wrap items-baseline gap-2">
+                <strong className="text-emerald-900">{s.title[locale]}</strong>
+                <span className="rounded-full bg-parchment px-2 py-0.5 text-xs text-ink-soft">{KIND_LABEL[s.kind][locale]}</span>
+              </p>
+              {meta(s)}
+              {filedUnder ? <p className="mt-1 text-xs text-ink-soft">{t("filedUnder", { a: num(filedUnder) })}</p> : null}
+              <p className="mt-2 line-clamp-6 whitespace-pre-line text-sm leading-7">{render(text!)}</p>
+              <button type="button" onClick={() => { setId(s.id); setCompare(false); setOpen(true); }} className="mt-2 text-sm text-emerald-700 underline underline-offset-4">{t("readAll")}</button>
+            </li>
+          ))}
+        </ul>
+      ) : current?.text ? (
+        <article className="mt-4 rounded-2xl border border-line bg-paper p-5" data-testid="tafsir-text">
+          <header className="flex flex-wrap items-baseline gap-2">
+            <h3 className="font-display text-xl text-emerald-900">{current.source.title[locale]}</h3>
+            <span className="rounded-full bg-parchment px-2 py-0.5 text-xs text-ink-soft">{KIND_LABEL[current.source.kind][locale]}</span>
+          </header>
+          {meta(current.source)}
+          {current.filedUnder ? <p className="mt-2 rounded-lg bg-gold-50 px-3 py-1.5 text-xs">{t("filedUnder", { a: num(current.filedUnder) })}</p> : null}
+          <div className={`relative mt-3 whitespace-pre-line leading-8 ${open || !long(current.text) ? "" : "max-h-72 overflow-hidden"}`}>
+            {render(current.text)}
+            {!open && long(current.text) ? <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-paper" /> : null}
+          </div>
+          {long(current.text) ? (
+            <button type="button" onClick={() => setOpen((o) => !o)} className="mt-2 text-sm font-medium text-emerald-700 underline underline-offset-4">
+              {open ? t("collapse") : t("readAll")}
+            </button>
+          ) : null}
+        </article>
+      ) : null}
+
+      <p className="mt-3 text-xs leading-6 text-ink-soft" dir={locale === "ar" ? "rtl" : "ltr"} lang={locale}>
+        {t("source", { release: TAFSIR_RELEASE, surah: num(surah), ayah: num(ayah) })}{" "}
+        <a href={TAFSIR_COLLECTION_URL} className="underline underline-offset-4" rel="noopener noreferrer" target="_blank">Tafsir API</a>
+      </p>
+    </div>
+  );
+}
