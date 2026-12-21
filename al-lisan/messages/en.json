@@ -892,6 +892,45 @@
     "morePassages": "and {n} more passages.",
     "mixShort": "Shares computed from the number of verses by their words, not estimates.",
     "keyThemes": "Key themes",
-    "keyThemesNote": "The roots most distinctive of the surah compared with the rest of the Quran."
+    "keyThemesNote": "The roots most distinctive of the surah compared with the rest of the Quran.",
+    "reviewed": "reviewed",
+    "rejectedByReviewer": "A reviewer rejected this automatic classification",
+    "reviewerNote": "Reviewer's note:"
+  },
+  "review": {
+    "forbidden": "This page is for reviewers and admins only.",
+    "back": "← Admin",
+    "title": "Research review",
+    "lead": "The platform proposes, automatically from the words, a division of each surah into passages and the kind of discourse of each verse. Here a specialist reviews it: approves a titled division of the surah, and approves, corrects or rejects each verse's kind. Readers see «reviewed» only on what a reviewer approved, and every decision is logged with what it replaced.",
+    "surah": "Surah",
+    "open": "Open",
+    "viewPublic": "See the surah page as readers do",
+    "sectionsTitle": "Division of {s} into passages",
+    "sectionsCurrent": "Showing a reviewed division (version {v}). Saving creates a new version and keeps the previous one.",
+    "sectionsComputed": "No reviewed division yet; this is the automatic proposal. Edit it, then approve it.",
+    "sectionsHelp": "Passages must cover verses 1 to {v} in order, without gaps or overlaps. Leave empty rows empty.",
+    "from": "From",
+    "to": "To",
+    "kind": "Kind of discourse",
+    "titleAr": "Passage title in Arabic",
+    "titleEn": "Title in English",
+    "saveSections": "Approve this division",
+    "versesTitle": "Kind of discourse of each verse",
+    "versesHelp": "For each verse: the automatic proposal and the words it rests on. Pick the primary and secondary kinds and approve, or reject the proposal.",
+    "computed": "Automatic proposal",
+    "words": "Words",
+    "status": {
+      "approved": "approved",
+      "rejected": "rejected",
+      "none": "not reviewed"
+    },
+    "secondary": "Secondary kinds",
+    "note": "Reviewer's note (optional)",
+    "approve": "Approve",
+    "reject": "Reject",
+    "clear": "Clear decision",
+    "log": "Review log",
+    "noLog": "No decisions yet for this surah.",
+    "linkFromAdmin": "Research review: surah divisions and kinds of discourse"
   }
 }

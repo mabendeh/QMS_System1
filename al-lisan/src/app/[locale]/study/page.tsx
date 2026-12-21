@@ -11,7 +11,8 @@ import { getSurahs, getVerses } from "@/lib/quran/data";
 import { getRelatedVerses } from "@/lib/quran/related";
 import { getSurahProfile } from "@/lib/quran/structure";
 import { CONFIDENCE_LABEL, TYPE_COLOR, TYPE_LABEL, VERSE_TYPES, type VerseType } from "@/lib/quran/verse-type-meta";
-import { getAllMixes, getPassagesOfType, getSurahStudy } from "@/lib/quran/verse-types";
+import { getAllMixes, getPassagesOfType } from "@/lib/quran/verse-types";
+import { getReviewedStudy } from "@/lib/research/review";
 import { conceptsFor } from "@/lib/shahrour/library";
 import { getShahrourReading } from "@/lib/shahrour/reading";
 import { getAllTafsirs } from "@/lib/tafsir/fetch";
@@ -159,7 +160,7 @@ export default async function StudyPage({ params, searchParams }: Props) {
     );
   }
 
-  const [study, maqsad, profile, verses, intros] = await Promise.all([getSurahStudy(s), getSurahMaqsad(s), getSurahProfile(s, 8), getVerses(s), getSurahIntros(s)]);
+  const [study, maqsad, profile, verses, intros] = await Promise.all([getReviewedStudy(s), getSurahMaqsad(s), getSurahProfile(s, 8), getVerses(s), getSurahIntros(s)]);
   const a = Math.min(Math.max(Number(one(sp.a)) || 0, 0), meta.verses);
   const verse = a ? verses[a - 1] : null;
   const cls = a ? study.verses[a - 1] : null;
@@ -265,8 +266,14 @@ export default async function StudyPage({ params, searchParams }: Props) {
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="text-sm text-ink-soft">{t("primary")}</span> <Chip type={cls.type} locale={locale} />
                     <span className="rounded-full bg-parchment px-2 py-0.5 text-xs">{CONFIDENCE_LABEL[cls.confidence][locale]}</span>
-                    <span className="rounded-full bg-gold-50 px-2 py-0.5 text-xs ring-1 ring-gold-soft">{t("unreviewed")}</span>
+                    {cls.review === "approved" ? (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-900" data-testid="reviewed">✓ {t("reviewed")}</span>
+                    ) : (
+                      <span className="rounded-full bg-gold-50 px-2 py-0.5 text-xs ring-1 ring-gold-soft">{t("unreviewed")}</span>
+                    )}
                   </p>
+                  {cls.review === "rejected" ? <p className="mt-2 text-sm text-danger">{t("rejectedByReviewer")}</p> : null}
+                  {cls.note ? <p className="mt-2 text-sm"><span className="text-ink-soft">{t("reviewerNote")}</span> {cls.note}</p> : null}
                   {cls.secondary.length ? (
                     <p className="mt-2 flex flex-wrap items-center gap-2"><span className="text-sm text-ink-soft">{t("secondary")}</span> {cls.secondary.map((k) => <Chip key={k} type={k} locale={locale} small />)}</p>
                   ) : null}
@@ -391,7 +398,7 @@ export default async function StudyPage({ params, searchParams }: Props) {
                   <li key={g.from}>
                     <Link href={at(g.from)} className="flex items-center gap-2 hover:text-emerald-700">
                       <span className="grid size-5 shrink-0 place-items-center rounded-full text-[10px] text-paper" style={{ background: TYPE_COLOR[g.type] }}>{n(k + 1)}</span>
-                      <span className="flex-1 truncate">{TYPE_LABEL[g.type][locale]}{g.names.length ? ` · ${g.names.slice(0, 2).join("، ")}` : ""}</span>
+                      <span className="flex-1 truncate">{g.title ? g.title[locale] : TYPE_LABEL[g.type][locale]}{!g.title && g.names.length ? ` · ${g.names.slice(0, 2).join("، ")}` : ""}</span>
                       <span className="text-xs tabular-nums text-ink-soft">{g.from === g.to ? n(g.from) : `${n(g.from)}–${n(g.to)}`}</span>
                     </Link>
                   </li>
@@ -455,8 +462,10 @@ export default async function StudyPage({ params, searchParams }: Props) {
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold tabular-nums text-emerald-900">{g.from === g.to ? t("verseN", { n: n(g.from) }) : t("versesRange", { from: n(g.from), to: n(g.to) })}</span>
                         <Chip type={g.type} locale={locale} small />
+                        {g.reviewed ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] text-emerald-900">✓ {t("reviewed")}</span> : null}
                         {prev && prev.type !== g.type ? <span className="text-xs text-ink-soft">{t("turnFrom", { k: TYPE_LABEL[prev.type][locale] })}</span> : null}
                       </span>
+                      {g.title ? <span className="mt-1 block font-semibold text-emerald-950">{g.title[locale]}</span> : null}
                       {g.names.length ? <span className="mt-1 block text-sm"><span className="text-ink-soft">{t("characters")}</span> <span lang="ar">{g.names.join("، ")}</span></span> : null}
                       {g.triggers.length ? <span className="quran mt-1 block text-base text-ink-soft" lang="ar">{g.triggers.join(" · ")}</span> : null}
                     </Link>

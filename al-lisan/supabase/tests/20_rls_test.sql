@@ -108,5 +108,24 @@ do $$ begin
 end $$;
 reset role;
 
+-- Research review: readers see approved sections only and cannot write; the log is editors' only.
+set local role service_role;
+insert into public.surah_sections (surah, from_ayah, to_ayah, kind, status) values (91, 1, 6, 'creation', 'approved'), (91, 1, 10, 'self', 'superseded');
+insert into public.verse_classifications (surah, ayah, status, primary_kind) values (91, 9, 'approved', 'self');
+insert into public.research_review_log (entity, surah, action) values ('verse', 91, 'approve');
+reset role;
+set local role anon;
+do $$ begin
+  if (select count(*) from public.surah_sections) <> 1 then raise exception 'anon must read only approved sections'; end if;
+  if (select count(*) from public.verse_classifications) <> 1 then raise exception 'anon must read verse decisions'; end if;
+  if (select count(*) from public.research_review_log) <> 0 then raise exception 'anon must not read the review log'; end if;
+  begin
+    insert into public.verse_classifications (surah, ayah, status, primary_kind) values (1, 1, 'approved', 'law');
+    raise exception 'anon must not write verse decisions';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+
 rollback;
 \echo 'RLS tests passed'

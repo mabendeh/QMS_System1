@@ -1,6 +1,6 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { buttonClass, Card, Container, inputClass, Notice } from "@/components/ui";
-import { redirect } from "@/i18n/navigation";
+import { Link, redirect } from "@/i18n/navigation";
 import { formatNumber } from "@/lib/format";
 import { aiMessagesLast24h } from "@/lib/billing/usage";
 import { getCurrentUser, getServiceSupabase, getSupabase } from "@/lib/supabase/server";
@@ -26,6 +26,7 @@ export default async function AdminPage({ params }: PageProps<"/[locale]/admin">
 
   const db = getServiceSupabase();
   const tp = await getTranslations("adminPassages");
+  const tr = await getTranslations("review");
   const [users, subs, ai, plans, activity, passages] = await Promise.all([
     db?.from("profiles").select("id", { count: "exact", head: true }),
     db?.from("subscriptions").select("id", { count: "exact", head: true }).in("status", ["active", "trialing", "past_due"]),
@@ -85,6 +86,8 @@ export default async function AdminPage({ params }: PageProps<"/[locale]/admin">
           ))}
         </div>
       </Card>
+
+      <p className="mt-6"><Link href="/admin/research" className={buttonClass}>{tr("linkFromAdmin")} →</Link></p>
 
       <Card className="mt-6" id="passages">
         <h2 className="font-display text-xl text-emerald-900">{tp("title")}</h2>

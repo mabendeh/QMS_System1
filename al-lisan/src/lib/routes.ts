@@ -48,6 +48,7 @@ export function checkRoute(segments: string[], data: RouteData): RouteCheck {
   if (head === "patterns" && a !== undefined) {
     return b !== undefined && data.patterns.has(`${a}|${b}`) ? "ok" : "not-found";
   }
+  if (head === "admin" && a === "research") return b === undefined ? "protected" : "not-found";
   if (head === "auth") {
     return a !== undefined && b === undefined && AUTH.has(a) ? "ok" : "not-found";
   }

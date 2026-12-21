@@ -105,3 +105,78 @@ export async function setPassageStatus(formData: FormData) {
   await supabase.from("admin_activity").insert({ actor_id: user.id, action: `passage.${status}`, target: id, details: {} });
   revalidatePath("/[locale]", "layout");
 }
+
+const KINDS = ["story", "law", "theology", "argument", "guidance", "ethics", "creation", "hereafter", "parable", "self", "general"] as const;
+const Kind = z.enum(KINDS);
+
+/**
+ * Saves a reviewed division of a surah: the rows sent replace the current approved division,
+ * which is kept as superseded with its version, and the change is logged.
+ */
+export async function saveSections(formData: FormData) {
+  const { user, supabase } = await requireAdmin();
+  const surah = z.coerce.number().int().min(1).max(114).parse(formData.get("surah"));
+  const verses = z.coerce.number().int().min(1).max(286).parse(formData.get("verses"));
+  const col = (k: string) => formData.getAll(k).map(String);
+  const [froms, tos, kinds, titlesAr, titlesEn] = [col("from"), col("to"), col("kind"), col("title_ar"), col("title_en")];
+  const rows = froms
+    .map((f, i) => ({ from_ayah: Number(f), to_ayah: Number(tos[i]), kind: Kind.parse(kinds[i]), title_ar: titlesAr[i]?.trim() || null, title_en: titlesEn[i]?.trim() || null }))
+    .filter((r) => r.from_ayah >= 1 && r.to_ayah >= r.from_ayah && r.to_ayah <= verses)
+    .sort((a, b) => a.from_ayah - b.from_ayah);
+  // The division must cover the surah once, in order, without gaps or overlaps.
+  let next = 1;
+  for (const r of rows) {
+    if (r.from_ayah !== next) throw new Error(`sections must be contiguous: expected verse ${next}, got ${r.from_ayah}`);
+    next = r.to_ayah + 1;
+  }
+  if (next !== verses + 1) throw new Error(`sections must end at verse ${verses}`);
+
+  const { data: current } = await supabase.from("surah_sections").select("id,from_ayah,to_ayah,kind,title_ar,title_en,version").eq("surah", surah).eq("status", "approved");
+  const version = Math.max(0, ...(current ?? []).map((r) => r.version)) + 1;
+  if (current?.length) {
+    const { error } = await supabase.from("surah_sections").update({ status: "superseded" }).in("id", current.map((r) => r.id));
+    if (error) throw new Error(error.message);
+  }
+  const { error } = await supabase.from("surah_sections").insert(rows.map((r) => ({ ...r, surah, version, status: "approved", reviewed_by: user.id })));
+  if (error) throw new Error(error.message);
+  await supabase.from("research_review_log").insert({ entity: "sections", surah, action: `sections.v${version}`, before: current ?? null, after: rows, actor: user.id });
+  revalidatePath("/[locale]/admin/research", "page");
+  revalidatePath("/[locale]/study", "page");
+}
+
+/** Approves, corrects or rejects the computed kind of one verse; the previous decision is logged. */
+export async function decideVerse(formData: FormData) {
+  const { user, supabase } = await requireAdmin();
+  const input = z
+    .object({
+      surah: z.coerce.number().int().min(1).max(114),
+      ayah: z.coerce.number().int().min(1).max(286),
+      status: z.enum(["approved", "rejected", "clear"]),
+      primary_kind: Kind.optional(),
+      note: z.string().trim().max(2000).optional(),
+    })
+    .parse(Object.fromEntries([...formData.entries()].filter(([k]) => k !== "secondary")));
+  const secondary = formData.getAll("secondary").map(String).filter((k) => (KINDS as readonly string[]).includes(k) && k !== "general" && k !== input.primary_kind);
+  const { data: before } = await supabase.from("verse_classifications").select("*").eq("surah", input.surah).eq("ayah", input.ayah).maybeSingle();
+  if (input.status === "clear") {
+    const { error } = await supabase.from("verse_classifications").delete().eq("surah", input.surah).eq("ayah", input.ayah);
+    if (error) throw new Error(error.message);
+  } else {
+    const row = {
+      surah: input.surah,
+      ayah: input.ayah,
+      status: input.status,
+      primary_kind: input.status === "approved" ? (input.primary_kind ?? null) : null,
+      secondary_kinds: input.status === "approved" ? secondary : [],
+      note: input.note || null,
+      reviewed_by: user.id,
+      reviewed_at: new Date().toISOString(),
+    };
+    if (row.status === "approved" && !row.primary_kind) throw new Error("primary kind required");
+    const { error } = await supabase.from("verse_classifications").upsert(row);
+    if (error) throw new Error(error.message);
+  }
+  await supabase.from("research_review_log").insert({ entity: "verse", surah: input.surah, ayah: input.ayah, action: `verse.${input.status}`, before: before ?? null, after: input.status === "clear" ? null : { ...input, secondary }, actor: user.id });
+  revalidatePath("/[locale]/admin/research", "page");
+  revalidatePath("/[locale]/study", "page");
+}
