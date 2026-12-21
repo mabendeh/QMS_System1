@@ -10,6 +10,7 @@ export type SurahMeta = {
 };
 
 export type RawWord = { n: number; segs: Seg[] };
-export type RawVerse = { a: number; words: RawWord[] };
+/** `t`: the verse's Tanzil Uthmani text, verbatim. `words`: Quranic Arabic Corpus segmentation. */
+export type RawVerse = { a: number; t: string; words: RawWord[] };
 
 export type RootEntry = { count: number; lemmas: Record<string, number>; locs: string[] };

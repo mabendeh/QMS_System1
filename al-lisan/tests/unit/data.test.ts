@@ -46,3 +46,21 @@ describe("related verses", () => {
     expect(rel.find((r) => r.key === "96:1")).toBeUndefined();
   });
 });
+
+describe("Tanzil text (verbatim)", () => {
+  it("verse text is byte-identical to the Tanzil source file", async () => {
+    const { readFileSync } = await import("node:fs");
+    const lines = readFileSync("data/sources/tanzil/quran-uthmani.txt", "utf8").split("\n");
+    const tanzil = new Map(lines.filter((l) => /^\d+\|\d+\|/.test(l)).map((l) => {
+      const [s, a, ...t] = l.split("|");
+      return [`${s}:${a}`, t.join("|")];
+    }));
+    for (const [s, a] of [[1, 1], [2, 255], [96, 1], [114, 6]]) {
+      expect((await getVerse(s, a))?.text).toBe(tanzil.get(`${s}:${a}`));
+    }
+  });
+  it("keeps the Tanzil copyright block", async () => {
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync("data/sources/tanzil/quran-uthmani.txt", "utf8")).toContain("CHANGING IT IS NOT ALLOWED");
+  });
+});

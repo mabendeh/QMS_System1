@@ -80,7 +80,7 @@ async function main() {
       const S = { s: [] as number[], a: [] as number[], p: [] as number[], g: [] as number[], f: [] as string[], c: [] as string[], x: [] as string[], vf: [] as (number | null)[] };
       for (const v of data) {
         V.s.push(s); V.a.push(v.a);
-        V.t.push(v.words.map((w) => w.segs.map((g) => g[0]).join("")).join(" "));
+        V.t.push(v.t); // Tanzil Uthmani text, verbatim
         for (const w of v.words) {
           let root: string | null = null;
           let lid: number | null = null;
@@ -101,7 +101,7 @@ async function main() {
       await client.query(
         `insert into public.verses (surah, ayah, text_uthmani, text_source)
          select s, a, t, $4 from unnest($1::smallint[], $2::smallint[], $3::text[]) as x(s, a, t)`,
-        [V.s, V.a, V.t, SOURCE],
+        [V.s, V.a, V.t, "tanzil-uthmani"],
       );
       await client.query(
         `insert into public.words (surah, ayah, position, text_uthmani, root, lemma_id)

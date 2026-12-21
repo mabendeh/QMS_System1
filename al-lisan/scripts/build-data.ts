@@ -6,10 +6,11 @@
  * Inputs:
  *   data/sources/quranic-arabic-corpus/quran-morphology.txt  (Quranic Arabic Corpus v0.4, GPL)
  *   data/sources/surah-metadata/surahs.json                  (names + verse counts, CC BY-SA 4.0)
+ *   data/sources/tanzil/quran-uthmani.txt                    (Tanzil Uthmani text v1.1, CC BY 3.0, verbatim)
  *
  * Outputs (git-ignored, regenerated on install/build):
  *   data/generated/surahs.json        surah metadata, verse counts cross-checked against the corpus
- *   data/generated/surah/<n>.json     verses -> words -> morphological segments
+ *   data/generated/surah/<n>.json     verses (Tanzil text, verbatim) -> words -> morphological segments
  *   data/generated/roots.json         root -> lemmas and every word location using it
  *
  * The script never invents data: if the two sources disagree it fails loudly.
@@ -23,7 +24,7 @@ const out = path.join(root, "data/generated");
 
 type Seg = [form: string, tag: string, features: string];
 type Word = { n: number; segs: Seg[] };
-type Verse = { a: number; words: Word[] };
+type Verse = { a: number; t: string; words: Word[] };
 
 type SurahMeta = {
   id: number;
@@ -42,6 +43,17 @@ function main() {
   const meta: SurahMeta[] = JSON.parse(
     readFileSync(path.join(src, "surah-metadata/surahs.json"), "utf8"),
   );
+
+  // Tanzil text: "sura|aya|text" lines, then a commented copyright block. Used verbatim.
+  const tanzil = new Map<string, string>();
+  for (const line of readFileSync(path.join(src, "tanzil/quran-uthmani.txt"), "utf8").split("\n")) {
+    if (!line.trim() || line.startsWith("#")) continue;
+    const [s, a, ...rest] = line.split("|");
+    const text = rest.join("|").replace(/\r$/, "");
+    if (!/^\d+$/.test(s) || !/^\d+$/.test(a) || !text) throw new Error(`Malformed Tanzil line: ${line.slice(0, 40)}`);
+    tanzil.set(`${s}:${a}`, text);
+  }
+  if (tanzil.size !== 6236) throw new Error(`Expected 6236 Tanzil verses, got ${tanzil.size}`);
 
   const surahs = new Map<number, Map<number, Map<number, Seg[]>>>();
   const roots = new Map<
@@ -101,6 +113,9 @@ function main() {
     totalVerses += verses.size;
   }
   if (totalVerses !== 6236) throw new Error(`Expected 6236 verses, got ${totalVerses}`);
+  for (const [s, verses] of surahs)
+    for (const a of verses.keys())
+      if (!tanzil.has(`${s}:${a}`)) throw new Error(`Verse ${s}:${a} is in the corpus but not in the Tanzil text`);
 
   mkdirSync(path.join(out, "surah"), { recursive: true });
   writeFileSync(
@@ -122,6 +137,7 @@ function main() {
       .sort((x, y) => x[0] - y[0])
       .map(([a, words]) => ({
         a,
+        t: tanzil.get(`${s}:${a}`)!,
         words: [...words.entries()]
           .sort((x, y) => x[0] - y[0])
           .map(([n, segs]) => ({ n, segs })),

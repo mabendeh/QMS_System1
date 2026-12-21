@@ -63,10 +63,11 @@ export const SOURCES: SourceRecord[] = [
     url: "https://tanzil.net/download/",
     language: "ar",
     license: "CC BY 3.0 (verbatim copying only; attribution required)",
-    verification: "pending",
+    verification: "integrated",
+    retrieved: "2026-12-21",
     notes: {
-      ar: "مخطط لاستيراده ومطابقته كلمةً بكلمة مع نص المدونة (scripts/ingest-tanzil.ts).",
-      en: "Planned: ingest and cross-check word-by-word against the corpus text (scripts/ingest-tanzil.ts).",
+      ar: "نص الآيات المعروض (الإصدار 1.1) منقول حرفياً دون أي تعديل، ويُتحقق آلياً عند البناء من تطابق ترقيم الآيات (٦٢٣٦ آية) مع المدونة. التحليل الصرفي كلمةً كلمة من المدونة اللغوية.",
+      en: "Displayed verse text (v1.1), copied verbatim without modification; the build checks that its numbering (6,236 verses) matches the corpus. Word-by-word analysis comes from the Quranic Arabic Corpus.",
     },
   },
   {

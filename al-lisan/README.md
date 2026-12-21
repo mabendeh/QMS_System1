@@ -17,7 +17,7 @@ application, empirical research, or hypothesis. These categories are never prese
 |---|---|
 | Web | Next.js 16 (App Router, React 19, TypeScript), Tailwind CSS 4 |
 | i18n | `next-intl`. Routes `/ar/...` (default, RTL) and `/en/...` (LTR). The language is remembered in a cookie and in the user profile |
-| Data (Quran) | Quranic Arabic Corpus v0.4 morphology plus surah metadata, compiled to JSON at build time (`data/generated`). Optionally loaded into Postgres (`db:seed-quran`) |
+| Data (Quran) | Tanzil Uthmani text v1.1 (verbatim) for whole verses; Quranic Arabic Corpus v0.4 morphology for word-by-word analysis; surah metadata. Compiled to JSON at build time (`data/generated`) and optionally loaded into Postgres (`db:seed-quran`) |
 | Database / Auth | Supabase (Postgres, Row-Level Security, Supabase Auth via `@supabase/ssr`) |
 | Payments | Stripe Checkout, Billing Portal and signed, idempotent webhooks. Entitlements are decided **on the server** |
 | AI | Provider abstraction (`src/lib/ai/provider.ts`) with an Anthropic implementation. Retrieval-augmented, with `[[doc-id]]` citations verified against the retrieved set |
@@ -107,7 +107,7 @@ Default plans (editable in `/admin`): Explorer (free), Researcher $9.99/mo or $8
 ## Tests
 
 ```bash
-npm test                                   # unit tests (vitest), 42 tests
+npm test                                   # unit tests (vitest), 44 tests
 npm run typecheck && npm run lint
 DATABASE_URL=postgresql://postgres@localhost:5432/postgres npm run test:db   # migrations + RLS (throwaway DB)
 npm run build && npm start &               # then:
@@ -121,6 +121,8 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 - **Bilingual routing and design system**: `/ar` (RTL) and `/en` (LTR) on every page, correct `lang`/`dir`, a language switch that
   keeps the current path and query, the preference saved to the profile when signed in, Arabic plural rules, Arabic-Indic numerals in Arabic.
   The Quranic text always uses the Quranic typeface and RTL direction, in both interface languages.
+- **Quran text**: the Tanzil Uthmani text (v1.1), shown verbatim wherever a whole verse appears, with credit and a link to tanzil.net
+  as its terms require. The build checks that its verse numbering matches the Corpus.
 - **Quran reader**: all 114 surahs, word-by-word links, adjustable text size, verse-by-verse or flowing mode.
 - **Word analysis workflow** (`/[locale]/quran/96/1?w=1`): for every word, the root, lemma, part of speech, verb form and pattern,
   aspect, mood, voice, case, person/gender/number, prefixes and suffixes, all from the Quranic Arabic Corpus. Also: other
@@ -142,7 +144,7 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 
 ## What was tested
 
-- Unit (vitest, 42 tests): ar/en key and placeholder parity; morphology parsing of the real 96:1 rows (including
+- Unit (vitest, 44 tests): Tanzil text byte-identical to the source file; ar/en key and placeholder parity; morphology parsing of the real 96:1 rows (including
   the preposition-vs-plural `P` case); Arabic normalization; data integrity (114 surahs, 6,236 verses; root قرأ = 88
   occurrences, matching the Corpus); search; related verses; route validation; rate limiting; entitlement grace
   periods; the webhook handler (mapping, idempotency, plan change via the portal, failed invoices, unknown customer);
@@ -158,8 +160,9 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 
 ## What is not done yet
 
-- **Official Uthmani text (Tanzil)**: planned. The displayed text is currently the Corpus's Uthmani script (from the
-  Arabic-script fork of QAC v0.4). The source registry marks Tanzil as pending.
+- **Word-level alignment with Tanzil**: word-by-word views use the Corpus segmentation, because the two sources split
+  words differently in 116 of 6,236 verses (mainly the disjoined letters such as الٓمٓ). A reviewed alignment table is
+  needed before Tanzil words can be clickable.
 - The tafsir library, thinker profiles (including **Yasser al-Adrqawi**: the name's exact identity and spelling must be
   verified before anything is attributed), psychology, spiritual concepts, parables, learning paths, quizzes,
   concept maps and PDF reports. The database tables exist and the UI does not offer these yet.
@@ -174,5 +177,7 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 - **Quranic Arabic Corpus v0.4** morphology (Kais Dukes, University of Leeds), GNU GPL. Used via the Arabic-script
   conversion by mustafa0x. See `data/sources/quranic-arabic-corpus/NOTICE.md`. The GPL has implications if you
   redistribute this data; review them before a commercial launch.
+- **Tanzil Quran Text** (Uthmani v1.1) © 2007-2026 Tanzil Project, CC BY 3.0. Verbatim copies only. Credited with a link to
+  https://tanzil.net in the footer and on `/sources`. See `data/sources/tanzil/NOTICE.md`.
 - Surah names and verse counts come from the `quran-json` package (CC BY-SA 4.0); only metadata is used.
 - No tafsir, translation or book text is redistributed. Classical works are cited by author and title only.

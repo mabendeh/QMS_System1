@@ -45,6 +45,7 @@ export type Verse = {
   surah: number;
   ayah: number;
   key: string;
+  /** Tanzil Uthmani text, verbatim (display whole verses with this). */
   text: string;
   words: ParsedWord[];
 };
@@ -55,7 +56,7 @@ function toVerse(surah: number, v: RawVerse): Verse {
     surah,
     ayah: v.a,
     key: `${surah}:${v.a}`,
-    text: words.map((w) => w.text).join(" "),
+    text: v.t,
     words,
   };
 }

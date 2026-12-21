@@ -38,7 +38,7 @@
     "locked": "This is part of the {plan} plan.",
     "upgrade": "See plans",
     "footer": {
-      "integrity": "Quranic text and morphology: Quranic Arabic Corpus v0.4 (GPL). Every analysis shows its sources and evidence category.",
+      "integrity": "Quranic text: Tanzil Project (tanzil.net), Uthmani v1.1, CC BY 3.0. Word-by-word morphology: Quranic Arabic Corpus v0.4 (GPL). Every analysis shows its sources and evidence category.",
       "sources": "Sources & licensing",
       "rights": "Built for careful, honest study."
     }

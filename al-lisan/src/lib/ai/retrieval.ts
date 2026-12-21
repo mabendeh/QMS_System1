@@ -22,7 +22,7 @@ async function verseDocs(surah: number, ayah: number, withMorphology: boolean): 
   const v = await getVerse(surah, ayah);
   if (!v) return [];
   const docs: RetrievedDoc[] = [
-    { id: `verse:${v.key}`, sourceId: "qac-morphology-0.4", title: `Quran ${v.key}`, content: v.text },
+    { id: `verse:${v.key}`, sourceId: "tanzil-uthmani", title: `Quran ${v.key} (Tanzil Uthmani text)`, content: v.text },
   ];
   if (withMorphology) {
     const lines = v.words.map((w, i) => {

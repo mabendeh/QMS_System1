@@ -61,8 +61,6 @@ html[lang="ar"] .font-display {
   font-weight: 700;
 }
 
-/* Component classes live in the components layer so Tailwind utilities (bg-*, text-*) can override them. */
-@layer components {
 /* Quranic text is ALWAYS Arabic, RTL, in the Quranic typeface — in both interface languages. */
 .quran {
   font-family: var(--font-quran);
@@ -86,6 +84,9 @@ html[lang="ar"] .font-display {
   padding-inline: 0.2em;
 }
 
+/* Surfaces live in the components layer so Tailwind background and border utilities can override them.
+   (.quran above stays unlayered: its tall line-height must win over text-* sizes.) */
+@layer components {
 .paper {
   background: var(--color-paper);
   border: 1px solid var(--color-line);
