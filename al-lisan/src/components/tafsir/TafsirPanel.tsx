@@ -6,7 +6,8 @@ import { Link } from "@/i18n/navigation";
 import { toArabicDigits } from "@/lib/quran/arabic";
 import { KIND_LABEL, TAFSIR_COLLECTION_URL, TAFSIR_RELEASE, type TafsirSource } from "@/lib/tafsir/sources";
 
-export type PanelText = { source: TafsirSource; text: string | null; filedUnder: number | null };
+/** `text` undefined = not loaded yet (fetched when its tab is opened); null = this work has no comment on the verse. */
+export type PanelText = { source: TafsirSource; text: string | null | undefined; filedUnder: number | null };
 
 type Bi = { ar: string; en: string };
 /** Shahrour's reading of the verse: verified passages of his books, or, failing those, the related concepts of his framework. */
@@ -28,10 +29,31 @@ function render(text: string): ReactNode[] {
   );
 }
 
-export function TafsirPanel({ texts, surah, ayah, shahrour }: { texts: PanelText[]; surah: number; ayah: number; shahrour?: ShahrourPanel }) {
+export function TafsirPanel({ texts: initial, surah, ayah, shahrour }: { texts: PanelText[]; surah: number; ayah: number; shahrour?: ShahrourPanel }) {
   const t = useTranslations("tafsir");
   const locale = useLocale() as "ar" | "en";
+  const [texts, setTexts] = useState(initial);
+  const [loading, setLoading] = useState(false);
   const available = texts.filter((x) => x.text);
+  /** Fetch the works not loaded yet (one, or all of them for the comparison). */
+  async function load(ids: string[]) {
+    const todo = texts.filter((x) => ids.includes(x.source.id) && x.text === undefined);
+    if (!todo.length) return;
+    setLoading(true);
+    const got = await Promise.all(
+      todo.map(async (x) => {
+        try {
+          const r = await fetch(`/api/tafsir?id=${x.source.id}&s=${surah}&a=${ayah}`);
+          const d = (await r.json()) as { text: string | null; filedUnder: number | null };
+          return { id: x.source.id, text: r.ok ? d.text : null, filedUnder: d.filedUnder ?? null };
+        } catch {
+          return { id: x.source.id, text: null, filedUnder: null };
+        }
+      }),
+    );
+    setTexts((cur) => cur.map((x) => { const g = got.find((y) => y.id === x.source.id); return g ? { ...x, text: g.text, filedUnder: g.filedUnder } : x; }));
+    setLoading(false);
+  }
   const [id, setId] = useState(available[0]?.source.id ?? (shahrour ? "shahrour" : texts[0]?.source.id));
   const [open, setOpen] = useState(false);
   const [compare, setCompare] = useState(false);
@@ -40,7 +62,7 @@ export function TafsirPanel({ texts, surah, ayah, shahrour }: { texts: PanelText
   const long = (text: string) => text.length > 700;
   const current = texts.find((x) => x.source.id === id);
 
-  if (!available.length && !shahrour) return <p className="text-sm text-ink-soft">{t("none")}</p>;
+  if (!available.length && !shahrour && texts.every((x) => x.text !== undefined)) return <p className="text-sm text-ink-soft">{t("none")}</p>;
 
   const meta = (s: TafsirSource) => (
     <span className="text-xs text-ink-soft">
@@ -57,8 +79,8 @@ export function TafsirPanel({ texts, surah, ayah, shahrour }: { texts: PanelText
             type="button"
             role="tab"
             aria-selected={!compare && id === s.id}
-            disabled={!text}
-            onClick={() => { setId(s.id); setCompare(false); setOpen(false); }}
+            disabled={text === null}
+            onClick={() => { setId(s.id); setCompare(false); setOpen(false); void load([s.id]); }}
             className={`rounded-full px-3 py-1.5 text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${!compare && id === s.id ? "bg-emerald-900 text-ivory shadow-sm" : "border border-line bg-paper text-emerald-900 hover:border-gold-soft"}`}
           >
             {s.author[locale]}
@@ -76,11 +98,12 @@ export function TafsirPanel({ texts, surah, ayah, shahrour }: { texts: PanelText
             {t("shahrourTab")}
           </button>
         ) : null}
-        <button type="button" aria-pressed={compare} onClick={() => setCompare((c) => !c)} className={`ms-auto rounded-full px-3 py-1.5 text-xs ${compare ? "bg-gold-50 ring-1 ring-gold-soft" : "text-ink-soft hover:text-emerald-900"}`}>
+        <button type="button" aria-pressed={compare} onClick={() => { if (!compare) void load(texts.map((x) => x.source.id)); setCompare((c) => !c); }} className={`ms-auto rounded-full px-3 py-1.5 text-xs ${compare ? "bg-gold-50 ring-1 ring-gold-soft" : "text-ink-soft hover:text-emerald-900"}`}>
           {t("compare")}
         </button>
       </div>
 
+      {compare && loading ? <p className="mt-3 text-sm text-ink-soft" role="status">{t("loading")}</p> : null}
       {compare ? (
         <ul className="mt-4 grid gap-3 md:grid-cols-2" data-testid="tafsir-compare">
           {available.map(({ source: s, text, filedUnder }) => (
@@ -133,6 +156,10 @@ export function TafsirPanel({ texts, surah, ayah, shahrour }: { texts: PanelText
             <p className="text-sm text-ink-soft">{t("shahrourNothing")}</p>
           ) : null}
         </article>
+      ) : current && current.text === undefined ? (
+        <p className="mt-4 rounded-2xl border border-line bg-paper p-5 text-sm text-ink-soft" role="status">{t("loading")}</p>
+      ) : current && current.text === null ? (
+        <p className="mt-4 rounded-2xl border border-line bg-paper p-5 text-sm text-ink-soft">{t("noneThis")}</p>
       ) : current?.text ? (
         <article className="mt-4 rounded-2xl border border-line bg-paper p-5" data-testid="tafsir-text">
           <header className="flex flex-wrap items-baseline gap-2">

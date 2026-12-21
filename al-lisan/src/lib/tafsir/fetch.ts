@@ -41,3 +41,18 @@ export async function getTafsir(source: TafsirSource, surah: number, ayah: numbe
 }
 
 export const getAllTafsirs = (surah: number, ayah: number) => Promise.all(TAFSIRS.map((s) => getTafsir(s, surah, ayah)));
+
+/**
+ * For a page: the first work that has a comment on the verse, loaded, and the others marked to
+ * be loaded when the reader opens them (text undefined = not loaded yet).
+ */
+export async function getTafsirsLight(surah: number, ayah: number): Promise<{ source: TafsirSource; text: string | null | undefined; filedUnder: number | null }[]> {
+  const out: { source: TafsirSource; text: string | null | undefined; filedUnder: number | null }[] = TAFSIRS.map((source) => ({ source, text: undefined, filedUnder: null }));
+  for (const entry of out) {
+    const r = await getTafsir(entry.source, surah, ayah);
+    entry.text = r.text;
+    entry.filedUnder = r.filedUnder;
+    if (r.text) break;
+  }
+  return out;
+}

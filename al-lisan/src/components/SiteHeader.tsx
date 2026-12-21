@@ -20,6 +20,7 @@ export async function SiteHeader() {
     { href: "/study", label: t("nav.study") },
     { href: "/quran", label: t("nav.quran") },
     { href: "/analysis", label: t("nav.analysis") },
+    { href: "/promises", label: t("nav.promises") },
     { href: "/topics", label: t("nav.topics") },
     { href: "/secrets", label: t("nav.secrets") },
     { href: "/compare", label: t("nav.compare") },

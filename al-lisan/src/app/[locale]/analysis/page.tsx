@@ -2,7 +2,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { AnalysisView } from "@/components/analysis/AnalysisView";
 import { TafsirPanel } from "@/components/tafsir/TafsirPanel";
 import { Link } from "@/i18n/navigation";
-import { getAllTafsirs } from "@/lib/tafsir/fetch";
+import { getTafsirsLight } from "@/lib/tafsir/fetch";
 import { getShahrourReading } from "@/lib/shahrour/reading";
 import { formatNumber } from "@/lib/format";
 import { buttonClass, Container, inputClass, Notice } from "@/components/ui";
@@ -60,7 +60,7 @@ export default async function AnalysisPage({ params, searchParams }: Props) {
   const stored = p && input ? await getStoredReport(p) : null;
   // Tafsirs are verse by verse: the verse shown is ?tv= within the range (its first verse by default).
   const tv = p ? Math.min(Math.max(Number(one(sp.tv)) || p.from, p.from), p.to) : 0;
-  const [tafsirTexts, shahrour] = p && input ? await Promise.all([getAllTafsirs(p.surah, tv), getShahrourReading(p.surah, tv)]) : [null, null];
+  const [tafsirTexts, shahrour] = p && input ? await Promise.all([getTafsirsLight(p.surah, tv), getShahrourReading(p.surah, tv)]) : [null, null];
   const tt = await getTranslations("tafsir");
   const user = await getCurrentUser();
   const canGenerate = Boolean(user) || (!isSupabaseConfigured() && process.env.AI_ALLOW_ANONYMOUS === "true");

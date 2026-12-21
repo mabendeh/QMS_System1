@@ -13,9 +13,10 @@ import { getSurahProfile } from "@/lib/quran/structure";
 import { CONFIDENCE_LABEL, TYPE_COLOR, TYPE_LABEL, VERSE_TYPES, type VerseType } from "@/lib/quran/verse-type-meta";
 import { getAllMixes, getPassagesOfType } from "@/lib/quran/verse-types";
 import { getReviewedStudy } from "@/lib/research/review";
+import { getPromises, PROMISE_LABEL } from "@/lib/quran/promises";
 import { conceptsFor } from "@/lib/shahrour/library";
 import { getShahrourReading } from "@/lib/shahrour/reading";
-import { getAllTafsirs } from "@/lib/tafsir/fetch";
+import { getTafsirsLight } from "@/lib/tafsir/fetch";
 import { BIQAI, getSurahMaqsad } from "@/lib/tafsir/maqsad";
 import { getSurahIntros } from "@/lib/tafsir/surah";
 
@@ -165,12 +166,18 @@ export default async function StudyPage({ params, searchParams }: Props) {
   const verse = a ? verses[a - 1] : null;
   const cls = a ? study.verses[a - 1] : null;
   const seg = a ? study.segments.find((g) => a >= g.from && a <= g.to) : null;
-  const [tafsirs, shahrour, related] = a ? await Promise.all([getAllTafsirs(s, a), getShahrourReading(s, a), getRelatedVerses(s, a, 6)]) : [null, null, null];
+  const [tafsirs, shahrour, related] = a ? await Promise.all([getTafsirsLight(s, a), getShahrourReading(s, a), getRelatedVerses(s, a, 6)]) : [null, null, null];
+  const promise = a ? (await getPromises()).find((p) => p.key === `${s}:${a}`) ?? null : null;
   const relatedTexts = related ? await Promise.all(related.map(async (r) => ({ ...r, text: (await getVerses(r.surah))[r.ayah - 1]?.text ?? "" }))) : [];
   const surahConcepts = conceptsFor(verses.flatMap((v) => v.words.map((w) => ({ root: w.root ?? null, lemma: w.lemma ?? null }))), verses.map((v) => v.key));
   const mainKinds = VERSE_TYPES.filter((k) => k !== "general" && study.mix[k] > 0).sort((x, y) => study.mix[y] - study.mix[x]).slice(0, 3);
   const at = (ayah?: number) => ({ pathname: "/study" as const, query: ayah ? { s: String(s), a: String(ayah) } : { s: String(s) } });
   const total = study.verses.length;
+  /** The verse list shows each verse's opening words only: the full text is one tap away, and long surahs stay light. */
+  const opening = (text: string) => {
+    const w = text.split(" ");
+    return w.length > 9 ? `${w.slice(0, 9).join(" ")} …` : text;
+  };
   const surahHeader = (
     <header className="rounded-3xl bg-emerald-900 p-5 text-paper sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -226,7 +233,7 @@ export default async function StudyPage({ params, searchParams }: Props) {
                 <li key={v.ayah}>
                   <Link href={at(v.ayah)} aria-current={on ? "true" : undefined} className={`flex gap-2.5 rounded-2xl p-2.5 transition-colors ${on ? "bg-emerald-50 ring-2 ring-emerald-700" : "hover:bg-ivory"}`}>
                     <span className="mt-1 grid size-7 shrink-0 place-items-center rounded-full text-xs tabular-nums text-paper" style={{ background: TYPE_COLOR[c.type] }} title={TYPE_LABEL[c.type][locale]}>{n(v.ayah)}</span>
-                    <span className="quran line-clamp-2 text-lg leading-9" lang="ar">{v.text}</span>
+                    <span className="quran line-clamp-2 text-lg leading-9" lang="ar">{opening(v.text)}</span>
                   </Link>
                 </li>
               );
@@ -249,6 +256,19 @@ export default async function StudyPage({ params, searchParams }: Props) {
                   <Link href={{ pathname: "/analysis", query: { surah: String(s), from: String(a), to: String(a) } }} className="rounded-full bg-emerald-800 px-4 py-2 text-sm text-paper hover:bg-emerald-700">{t("deepAnalysis")}</Link>
                 </div>
               </Panel>
+
+              {promise ? (
+                <section className="rounded-3xl border border-gold-soft bg-gold-50/60 p-5" data-testid="verse-promise">
+                  <p className="text-sm font-semibold text-emerald-900">{t("promiseTitle")}</p>
+                  <p className="quran mt-2 text-xl leading-[2.1]" lang="ar">{promise.phrases.join(" … ")}</p>
+                  <p className="mt-2 flex flex-wrap gap-2">
+                    {promise.kinds.map((k) => (
+                      <Link key={k} href={{ pathname: "/promises", query: { k } }} className="rounded-full bg-paper px-3 py-1 text-xs ring-1 ring-gold-soft hover:ring-gold">{PROMISE_LABEL[k][locale]}</Link>
+                    ))}
+                  </p>
+                  <p className="mt-2 text-xs leading-6 text-ink-soft">{t("promiseNote")}</p>
+                </section>
+              ) : null}
 
               <div className="grid gap-5 xl:grid-cols-2">
                 <Panel title={t("context")} id="verse-context">

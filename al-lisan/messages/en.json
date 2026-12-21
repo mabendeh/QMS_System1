@@ -24,7 +24,8 @@
       "library": "Shahrour library",
       "secrets": "Secrets",
       "topics": "Life topics",
-      "study": "Study a surah"
+      "study": "Study a surah",
+      "promises": "Laws & promises"
     },
     "language": "Language",
     "switchTo": "العربية",
@@ -757,7 +758,9 @@
     "shahrourNothing": "None of the concepts recorded in the library bears on this verse, and no verified passage discusses it.",
     "page": "p. {p}",
     "verified": "verified",
-    "toLibrary": "The concept in the Shahrour library"
+    "toLibrary": "The concept in the Shahrour library",
+    "loading": "Loading the commentary…",
+    "noneThis": "This work has no comment on this verse."
   },
   "adminPassages": {
     "title": "Passages of Muhammad Shahrour's books",
@@ -895,7 +898,9 @@
     "keyThemesNote": "The roots most distinctive of the surah compared with the rest of the Quran.",
     "reviewed": "reviewed",
     "rejectedByReviewer": "A reviewer rejected this automatic classification",
-    "reviewerNote": "Reviewer's note:"
+    "reviewerNote": "Reviewer's note:",
+    "promiseTitle": "This verse holds a divine law or promise",
+    "promiseNote": "The text sets the promise and its condition; for its form and scope, read the commentators below."
   },
   "review": {
     "forbidden": "This page is for reviewers and admins only.",
@@ -932,5 +937,30 @@
     "log": "Review log",
     "noLog": "No decisions yet for this surah.",
     "linkFromAdmin": "Research review: surah divisions and kinds of discourse"
+  },
+  "promises": {
+    "eyebrow": "Treasures of the Quran",
+    "title": "Divine laws and promises",
+    "lead": "Verses in which God binds Himself, makes a promise, states His constant way, ties a result to a condition, or names whom He is with and whom He loves. All found from the wording of the text itself, with the words that carry the promise highlighted.",
+    "example": "Study this verse and the commentators on it",
+    "kinds": "Kinds of laws and promises",
+    "all": "All",
+    "times": "{n} places",
+    "study": "Study the verse",
+    "commentators": "What did the commentators say?",
+    "seeAll": "All verses ({n})",
+    "explain": {
+      "binding": "What God has bound Himself to in so many words: «a duty upon Us», «He has written upon Himself».",
+      "promise": "Where God's promise is stated, and that He does not break it.",
+      "sunna": "Constant laws in creation and history: «the way of God», «the way of the former peoples», «God does not change a people's condition until they change what is in themselves».",
+      "condition": "A result tied to something people do: if you do…, God will….",
+      "company": "Those whom the Quran says God is with.",
+      "love": "Those whom the Quran says God loves, grouped by quality.",
+      "unloved": "Those whom the Quran says God does not love, grouped by quality."
+    },
+    "methodTitle": "How these verses were gathered",
+    "method1": "By exact phrases in the Uthmani text, so every verse here contains the highlighted words and you can check it.",
+    "method2": "The list is not complete: new phrases are added after review, and the Quran has more conditional promises than are gathered here.",
+    "method3": "The text sets the promise and its condition. Its form, timing and scope (this world or the next, every believer or the messengers and their followers) are the commentators' question: read them at each verse, and do not take it as a guaranteed law."
   }
 }
