@@ -40,6 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 !.env.example
+!.env.production
 
 # generated Quran data (run `npm run data:build`)
 /data/generated/
