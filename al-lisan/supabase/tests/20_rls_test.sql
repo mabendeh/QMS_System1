@@ -1,0 +1,82 @@
+-- RLS behaviour tests. Run via `npm run test:db`. Any failure raises an exception.
+\set ON_ERROR_STOP on
+begin;
+
+insert into auth.users (id, email) values
+  ('11111111-1111-1111-1111-111111111111', 'a@example.test'),
+  ('22222222-2222-2222-2222-222222222222', 'b@example.test');
+
+-- Signup trigger created profiles.
+do $$ begin
+  if (select count(*) from public.profiles) <> 2 then raise exception 'profiles not auto-created'; end if;
+end $$;
+
+-- Normalization function.
+do $$ begin
+  if public.normalize_arabic('ٱقْرَأْ') <> 'اقرا' then
+    raise exception 'normalize_arabic wrong: %', public.normalize_arabic('ٱقْرَأْ');
+  end if;
+end $$;
+
+-- User A writes a note.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '11111111-1111-1111-1111-111111111111', true);
+select set_config('request.jwt.claim.role', 'authenticated', true);
+insert into public.notes (user_id, surah, ayah, body) values (auth.uid(), 96, 1, 'note A');
+insert into public.bookmarks (user_id, surah, ayah) values (auth.uid(), 96, 1);
+
+-- A cannot write a note as B.
+do $$ begin
+  begin
+    insert into public.notes (user_id, surah, ayah, body)
+      values ('22222222-2222-2222-2222-222222222222', 1, 1, 'forged');
+    raise exception 'RLS FAIL: forged insert succeeded';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- A cannot promote themselves to admin.
+do $$ begin
+  begin
+    update public.profiles set role = 'admin' where id = auth.uid();
+    raise exception 'RLS FAIL: self-promotion succeeded';
+  exception when raise_exception then
+    if sqlerrm like 'RLS FAIL%' then raise; end if;
+  end;
+end $$;
+
+-- A cannot grant themselves a subscription.
+do $$ begin
+  begin
+    insert into public.subscriptions (id, user_id, plan_id, status)
+      values ('sub_forged', auth.uid(), 'scholar', 'active');
+    raise exception 'RLS FAIL: forged subscription succeeded';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- B cannot see A's notes or bookmarks.
+select set_config('request.jwt.claim.sub', '22222222-2222-2222-2222-222222222222', true);
+do $$ begin
+  if (select count(*) from public.notes) <> 0 then raise exception 'RLS FAIL: B sees A notes'; end if;
+  if (select count(*) from public.bookmarks) <> 0 then raise exception 'RLS FAIL: B sees A bookmarks'; end if;
+  if (select count(*) from public.profiles) <> 1 then raise exception 'RLS FAIL: B sees other profiles'; end if;
+end $$;
+
+-- Anonymous users can read public reference data (plans) but not user data.
+reset role;
+set local role anon;
+select set_config('request.jwt.claim.sub', '', true);
+do $$ begin
+  if (select count(*) from public.plans) <> 3 then raise exception 'anon cannot read plans'; end if;
+  if (select count(*) from public.notes) <> 0 then raise exception 'RLS FAIL: anon sees notes'; end if;
+end $$;
+
+-- Service role (webhook) can write subscriptions.
+reset role;
+set local role service_role;
+insert into public.subscriptions (id, user_id, plan_id, status)
+  values ('sub_ok', '11111111-1111-1111-1111-111111111111', 'researcher', 'active');
+
+rollback;
+\echo 'RLS tests passed'
