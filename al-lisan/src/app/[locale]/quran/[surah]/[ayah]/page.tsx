@@ -2,16 +2,20 @@ import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ClaimList } from "@/components/verse/ClaimList";
 import { VerseActions } from "@/components/verse/VerseActions";
+import { VerseAnalysis } from "@/components/verse/VerseAnalysis";
 import { WordAnalysis } from "@/components/verse/WordAnalysis";
 import { Card, Container, LockedNotice, Notice, SectionTitle } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
+import { isAIConfigured } from "@/lib/ai";
 import { getCurated } from "@/lib/analysis/curated";
+import { getStoredVerseAnalysis } from "@/lib/analysis/verse-analysis-store";
 import { getPlans, getUserPlan } from "@/lib/billing/entitlements";
 import { countArgs, formatNumber, patternHref, verseHref } from "@/lib/format";
 import { getAdjacentKeys, getSurah, getSurahs, getVerse } from "@/lib/quran/data";
 import { spacedRoot } from "@/lib/quran/morphology";
 import { getVersePatterns } from "@/lib/quran/patterns";
 import { getRelatedVerses, getRepeatedRootsInPassage } from "@/lib/quran/related";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getCurrentUser, getSupabase } from "@/lib/supabase/server";
 
 type Props = PageProps<"/[locale]/quran/[surah]/[ayah]">;
@@ -59,6 +63,8 @@ export default async function VersePage({ params, searchParams }: Props) {
       .maybeSingle()) ?? { data: null };
     bookmarked = Boolean(data);
   }
+
+  const savedAnalysis = await getStoredVerseAnalysis(surah, ayah, locale);
 
   const { prev, next } = await getAdjacentKeys(surah, ayah);
   const [prevVerse, nextVerse] = await Promise.all([
@@ -143,6 +149,16 @@ export default async function VersePage({ params, searchParams }: Props) {
           <Notice>{t("noCurated")}</Notice>
         </div>
       )}
+
+      <VerseAnalysis
+        key={`${verse.key}:${locale}`}
+        surah={surah}
+        ayah={ayah}
+        locale={locale}
+        initial={savedAnalysis}
+        signedIn={Boolean(user) || (!isSupabaseConfigured() && process.env.AI_ALLOW_ANONYMOUS === "true")}
+        aiConfigured={isAIConfigured()}
+      />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.25fr_1fr]">
         <WordAnalysis word={selected} curated={curatedWord} plan={plan} parallel={parallel} upgradePlanName={researcherName} />
