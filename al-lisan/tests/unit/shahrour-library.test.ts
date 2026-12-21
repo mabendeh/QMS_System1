@@ -44,3 +44,15 @@ describe("Shahrour research library", () => {
     expect(conceptsFor(await words(112, 1), ["112:1"])).toEqual([]);
   });
 });
+
+describe("Shahrour tab on a verse", () => {
+  it("shows the related concepts, labelled, and the disclosure when no verified passage exists", async () => {
+    const { getShahrourReading } = await import("@/lib/shahrour/reading");
+    const r = (await getShahrourReading(33, 40))!;
+    expect(r.passages).toEqual([]);
+    expect(r.concepts.map((c) => c.id)).toContain("nubuwwa-risala");
+    expect(r.noSource.ar).toContain("لا يتوفر لدينا نص موثق");
+    expect(r.noSource.ar).toContain("ليس اقتباساً");
+    expect(await getShahrourReading(1, 99)).toBeNull();
+  });
+});

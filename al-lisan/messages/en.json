@@ -748,6 +748,39 @@
     "tab": "Commentators",
     "aiOff": "The engine uses no AI. The evidence below is counted from the corpus, and the commentary is quoted verbatim from the classical tafsirs.",
     "toTafsir": "Read the commentators",
-    "rangeNote": "Tafsirs are shown verse by verse. Pick a verse:"
+    "rangeNote": "Tafsirs are shown verse by verse. Pick a verse:",
+    "shahrourTab": "Muhammad Shahrour",
+    "shahrourTitle": "Muhammad Shahrour's reading",
+    "shahrourMeta": "A contemporary reading (d. 2019). His books are under copyright, so only short passages verified by book and page are shown.",
+    "shahrourConcepts": "Concepts of his method that bear on this verse",
+    "shahrourNothing": "None of the concepts recorded in the library bears on this verse, and no verified passage discusses it.",
+    "page": "p. {p}",
+    "verified": "verified",
+    "toLibrary": "The concept in the Shahrour library"
+  },
+  "adminPassages": {
+    "title": "Passages of Muhammad Shahrour's books",
+    "lead": "Enter a short passage of his books with edition and page. It reaches readers in the «Muhammad Shahrour» tab only after a person checks it against the printed copy and marks it verified. An exact quotation is at most 1,200 characters; the summary is in your own words.",
+    "work": "Book",
+    "edition": "Edition",
+    "page": "Page",
+    "publisher": "Publisher",
+    "year": "Year",
+    "chapter": "Chapter",
+    "verses": "Verses it discusses (e.g. 33:40)",
+    "concept": "Concept",
+    "category": "Category",
+    "quotation": "Exact quotation (optional)",
+    "summary": "Summary",
+    "add": "Add passage (unverified)",
+    "verify": "Verified",
+    "reject": "Reject",
+    "empty": "No passages yet.",
+    "pageShort": "p. {p}",
+    "status": {
+      "unverified": "unverified",
+      "verified": "verified",
+      "rejected": "rejected"
+    }
   }
 }

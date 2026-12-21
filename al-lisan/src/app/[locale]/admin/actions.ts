@@ -44,3 +44,64 @@ export async function updatePlan(formData: FormData) {
   revalidatePath("/[locale]/admin", "page");
   revalidatePath("/[locale]/pricing", "page");
 }
+
+const CATEGORIES = ["method", "non-synonymy", "book-quran", "prophethood-message", "umm-al-kitab", "muhkam-mutashabih", "tartil", "limits", "contemporary-reading"] as const;
+const PassageInput = z.object({
+  work_id: z.string().trim().min(1).max(60),
+  edition: z.string().trim().max(200).optional(),
+  publisher: z.string().trim().max(200).optional(),
+  publication_year: z.string().trim().max(20).optional(),
+  chapter: z.string().trim().max(200).optional(),
+  page: z.string().trim().min(1).max(40),
+  quotation: z.string().trim().max(1200).optional(),
+  summary: z.string().trim().min(10).max(4000),
+  verses: z.string().trim().max(400),
+  concept_id: z.string().trim().max(60).optional(),
+  category: z.enum(CATEGORIES),
+});
+
+async function requireAdmin() {
+  const user = await getCurrentUser();
+  const supabase = await getSupabase();
+  if (!user || !supabase) throw new Error("unauthorized");
+  const { data: me } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+  if (me?.role !== "admin" && me?.role !== "editor") throw new Error("forbidden");
+  return { user, supabase };
+}
+
+/** Adds a passage of Shahrour's books as unverified; it reaches readers only once someone verifies it against the printed page. */
+export async function addPassage(formData: FormData) {
+  const { user, supabase } = await requireAdmin();
+  const input = PassageInput.parse(Object.fromEntries(formData));
+  const verses = input.verses.split(/[\s,،]+/).filter((v) => /^\d{1,3}:\d{1,3}$/.test(v));
+  const row = {
+    work_id: input.work_id,
+    edition: input.edition || null,
+    publisher: input.publisher || null,
+    publication_year: input.publication_year || null,
+    chapter: input.chapter || null,
+    page: input.page,
+    quotation: input.quotation || null,
+    summary: input.summary,
+    verses,
+    concept_id: input.concept_id || null,
+    category: input.category,
+  };
+  const { data, error } = await supabase.from("library_passages").insert(row).select("id").single();
+  if (error) throw new Error(error.message);
+  await supabase.from("admin_activity").insert({ actor_id: user.id, action: "passage.add", target: data.id, details: { work: row.work_id, page: row.page, verses } });
+  revalidatePath("/[locale]/admin", "page");
+}
+
+/** Verifies or rejects a passage after checking it against a printed copy. */
+export async function setPassageStatus(formData: FormData) {
+  const { user, supabase } = await requireAdmin();
+  const { id, status } = z.object({ id: z.string().uuid(), status: z.enum(["verified", "rejected"]) }).parse(Object.fromEntries(formData));
+  const { error } = await supabase
+    .from("library_passages")
+    .update({ verification: status, verified_by: user.id, verified_at: new Date().toISOString() })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  await supabase.from("admin_activity").insert({ actor_id: user.id, action: `passage.${status}`, target: id, details: {} });
+  revalidatePath("/[locale]", "layout");
+}

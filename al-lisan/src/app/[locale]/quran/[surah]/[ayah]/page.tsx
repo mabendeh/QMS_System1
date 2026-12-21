@@ -15,6 +15,7 @@ import { getRelatedVerses, getRepeatedRootsInPassage } from "@/lib/quran/related
 import { getCurrentUser, getSupabase } from "@/lib/supabase/server";
 import { TafsirPanel } from "@/components/tafsir/TafsirPanel";
 import { getAllTafsirs } from "@/lib/tafsir/fetch";
+import { getShahrourReading } from "@/lib/shahrour/reading";
 
 type Props = PageProps<"/[locale]/quran/[surah]/[ayah]">;
 
@@ -39,7 +40,7 @@ export default async function VersePage({ params, searchParams }: Props) {
 
   const t = await getTranslations("verse");
   const tt = await getTranslations("tafsir");
-  const tafsirs = await getAllTafsirs(surah, ayah);
+  const [tafsirs, shahrour] = await Promise.all([getAllTafsirs(surah, ayah), getShahrourReading(surah, ayah)]);
   const tc = await getTranslations("common");
   const ta = await getTranslations("analysis");
   const wordIndex = Math.min(Math.max(Number(sp.w) || 1, 1), verse.words.length);
@@ -151,7 +152,7 @@ export default async function VersePage({ params, searchParams }: Props) {
 
       <Card className="mt-6" id="tafsir">
         <SectionTitle sub={tt("lead")}>{tt("heading")}</SectionTitle>
-        <TafsirPanel texts={tafsirs.map(({ source, text, filedUnder }) => ({ source, text, filedUnder }))} surah={surah} ayah={ayah} />
+        <TafsirPanel texts={tafsirs.map(({ source, text, filedUnder }) => ({ source, text, filedUnder }))} surah={surah} ayah={ayah} shahrour={shahrour ?? undefined} />
       </Card>
 
       <div className="mt-6">

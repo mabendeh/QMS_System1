@@ -2,10 +2,20 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
+import { Link } from "@/i18n/navigation";
 import { toArabicDigits } from "@/lib/quran/arabic";
 import { KIND_LABEL, TAFSIR_COLLECTION_URL, TAFSIR_RELEASE, type TafsirSource } from "@/lib/tafsir/sources";
 
 export type PanelText = { source: TafsirSource; text: string | null; filedUnder: number | null };
+
+type Bi = { ar: string; en: string };
+/** Shahrour's reading of the verse: verified passages of his books, or, failing those, the related concepts of his framework. */
+export type ShahrourPanel = {
+  passages: { id: string; work: Bi; edition: string | null; chapter: string | null; page: string; quotation: string | null; summary: string }[];
+  concepts: { id: string; term: Bi; summary: Bi }[];
+  noSource: Bi;
+  status: Bi;
+};
 
 /** Quranic quotations inside a commentary (﴿…﴾) set in the Quran face, so text and comment stay distinct. */
 function render(text: string): ReactNode[] {
@@ -18,11 +28,11 @@ function render(text: string): ReactNode[] {
   );
 }
 
-export function TafsirPanel({ texts, surah, ayah }: { texts: PanelText[]; surah: number; ayah: number }) {
+export function TafsirPanel({ texts, surah, ayah, shahrour }: { texts: PanelText[]; surah: number; ayah: number; shahrour?: ShahrourPanel }) {
   const t = useTranslations("tafsir");
   const locale = useLocale() as "ar" | "en";
   const available = texts.filter((x) => x.text);
-  const [id, setId] = useState(available[0]?.source.id ?? texts[0]?.source.id);
+  const [id, setId] = useState(available[0]?.source.id ?? (shahrour ? "shahrour" : texts[0]?.source.id));
   const [open, setOpen] = useState(false);
   const [compare, setCompare] = useState(false);
   /** Years and verse numbers: digits only, no thousands separator. */
@@ -30,7 +40,7 @@ export function TafsirPanel({ texts, surah, ayah }: { texts: PanelText[]; surah:
   const long = (text: string) => text.length > 700;
   const current = texts.find((x) => x.source.id === id);
 
-  if (!available.length) return <p className="text-sm text-ink-soft">{t("none")}</p>;
+  if (!available.length && !shahrour) return <p className="text-sm text-ink-soft">{t("none")}</p>;
 
   const meta = (s: TafsirSource) => (
     <span className="text-xs text-ink-soft">
@@ -54,6 +64,18 @@ export function TafsirPanel({ texts, surah, ayah }: { texts: PanelText[]; surah:
             {s.author[locale]}
           </button>
         ))}
+        {shahrour ? (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!compare && id === "shahrour"}
+            data-testid="tab-shahrour"
+            onClick={() => { setId("shahrour"); setCompare(false); }}
+            className={`rounded-full px-3 py-1.5 text-sm transition-colors ${!compare && id === "shahrour" ? "bg-gold text-paper shadow-sm" : "border border-gold-soft bg-gold-50 text-ink hover:border-gold"}`}
+          >
+            {t("shahrourTab")}
+          </button>
+        ) : null}
         <button type="button" aria-pressed={compare} onClick={() => setCompare((c) => !c)} className={`ms-auto rounded-full px-3 py-1.5 text-xs ${compare ? "bg-gold-50 ring-1 ring-gold-soft" : "text-ink-soft hover:text-emerald-900"}`}>
           {t("compare")}
         </button>
@@ -74,6 +96,43 @@ export function TafsirPanel({ texts, surah, ayah }: { texts: PanelText[]; surah:
             </li>
           ))}
         </ul>
+      ) : id === "shahrour" && shahrour ? (
+        <article className="mt-4 space-y-4 rounded-2xl border border-gold-soft bg-paper p-5" data-testid="shahrour-reading">
+          <header>
+            <h3 className="font-display text-xl text-emerald-900">{t("shahrourTitle")}</h3>
+            <p className="text-xs text-ink-soft">{t("shahrourMeta")}</p>
+          </header>
+          {shahrour.passages.length ? (
+            <ul className="space-y-3">
+              {shahrour.passages.map((p) => (
+                <li key={p.id} className="rounded-xl border border-line p-4">
+                  {p.quotation ? <blockquote className="border-s-4 border-gold-soft ps-3 leading-8">«{p.quotation}»</blockquote> : null}
+                  <p className="mt-2 leading-7">{p.summary}</p>
+                  <p className="mt-2 text-xs text-ink-soft">
+                    {p.work[locale]}{p.edition ? `، ${p.edition}` : ""}{p.chapter ? `، ${p.chapter}` : ""}، {t("page", { p: p.page })} · <span className="text-emerald-800">{t("verified")}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div role="note" className="rounded-xl border border-gold-soft bg-gold-50 px-4 py-3 text-sm leading-7" data-testid="no-verified-source">{shahrour.noSource[locale]}</div>
+          )}
+          {shahrour.concepts.length ? (
+            <div className="space-y-3">
+              <p className="text-sm font-medium text-emerald-900">{t("shahrourConcepts")}</p>
+              {shahrour.concepts.map((c) => (
+                <div key={c.id} className="rounded-xl border border-line p-4">
+                  <p className="font-semibold text-emerald-900">{c.term[locale]}</p>
+                  <p className="mt-1 text-sm leading-7">{c.summary[locale]}</p>
+                  <Link href={{ pathname: "/library", query: { concept: c.id } }} className="mt-1 inline-block text-xs text-emerald-700 underline underline-offset-4">{t("toLibrary")}</Link>
+                </div>
+              ))}
+              <p className="text-xs text-ink-soft">{shahrour.status[locale]}</p>
+            </div>
+          ) : !shahrour.passages.length ? (
+            <p className="text-sm text-ink-soft">{t("shahrourNothing")}</p>
+          ) : null}
+        </article>
       ) : current?.text ? (
         <article className="mt-4 rounded-2xl border border-line bg-paper p-5" data-testid="tafsir-text">
           <header className="flex flex-wrap items-baseline gap-2">

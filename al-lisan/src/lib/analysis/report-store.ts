@@ -77,3 +77,8 @@ export async function getVerifiedPassages(): Promise<Passage[]> {
     concept: r.concept_id,
   }));
 }
+
+/** Verified passages that name this verse ("2:255"). */
+export async function getVersePassages(key: string): Promise<Passage[]> {
+  return (await getVerifiedPassages()).filter((p) => p.verses.includes(key));
+}
