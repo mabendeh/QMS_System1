@@ -2,7 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
-import { isSupabaseConfigured, supabaseAnonKey, supabaseUrl } from "./env";
+import { isSupabaseConfigured, serviceKeyMatchesProject, supabaseAnonKey, supabaseUrl } from "./env";
 
 /** Request-scoped client acting as the signed-in user (RLS applies). Null if not configured. */
 export async function getSupabase() {
@@ -36,7 +36,7 @@ export async function getCurrentUser() {
  * Bypasses RLS — never import from client code.
  */
 export function getServiceSupabase() {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !key) return null;
+  const key = process.env.ALLISAN_SUPABASE_SERVICE_ROLE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !key || !serviceKeyMatchesProject(key, supabaseUrl)) return null;
   return createAdminClient(supabaseUrl, key, { auth: { persistSession: false } });
 }
