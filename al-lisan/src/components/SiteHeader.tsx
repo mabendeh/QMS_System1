@@ -19,6 +19,8 @@ export async function SiteHeader() {
   const links = [
     { href: "/quran", label: t("nav.quran") },
     { href: "/analysis", label: t("nav.analysis") },
+    { href: "/topics", label: t("nav.topics") },
+    { href: "/secrets", label: t("nav.secrets") },
     { href: "/compare", label: t("nav.compare") },
     { href: "/library", label: t("nav.library") },
     { href: "/particles", label: t("nav.particles") },

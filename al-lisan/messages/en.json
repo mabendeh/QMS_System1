@@ -21,7 +21,9 @@
       "patterns": "Patterns",
       "analysis": "Analysis",
       "compare": "Compare",
-      "library": "Shahrour library"
+      "library": "Shahrour library",
+      "secrets": "Secrets",
+      "topics": "Life topics"
     },
     "language": "Language",
     "switchTo": "العربية",
@@ -623,5 +625,85 @@
     "passagesNote": "Passages a person has checked against a printed copy, with edition and page.",
     "noPassages": "No verified passages yet. Once added, the analysis engine uses them as evidence; without them nothing is attributed to him.",
     "page": "p."
+  },
+  "secrets": {
+    "eyebrow": "Verification lab",
+    "title": "Secrets of the Quran: check them yourself",
+    "lead": "Many claims circulate about hidden patterns in the Quran: matching counts, disjointed letters with a secret, words that occur only once. Here we count them straight from the Quranic Arabic Corpus, under a stated counting rule, and show what holds, what does not, and how often a match happens by chance.",
+    "tabsLabel": "Lab sections",
+    "tabs": {
+      "claims": "Numerical claims",
+      "letters": "Disjointed letters",
+      "unique": "Unique words",
+      "method": "Method"
+    },
+    "stats": {
+      "checked": "popular numerical claims checked",
+      "held": "hold under one counting rule for every word",
+      "pairs": "pairs of different words with equal counts by chance (of {n} entries occurring 10+ times)"
+    },
+    "verdict": {
+      "consistent": "Holds under one rule",
+      "mixed": "Holds only by mixing rules",
+      "none": "Holds under no rule"
+    },
+    "claims": {
+      "lead": "Pick a counting rule on each card to see how the number moves. The black line is the claimed number; a green dot marks a rule that reaches it for every word in the claim. A claim that only holds by switching rules between its words is not evidence.",
+      "all": "All",
+      "rule": "Counting rule",
+      "claimed": "Claimed: {n}",
+      "atNumber": "Entries occurring exactly {number} times: {n}",
+      "baseRate": "For comparison: among {lemmas} dictionary entries that occur 10 times or more, {pairs} pairs have exactly equal counts. A match between two opposites is striking, but it only becomes evidence when the rule is fixed before counting and the pairs that do not match are shown too."
+    },
+    "letters": {
+      "lead": "29 surahs open with disjointed letters. It is said these letters recur in their surahs more than elsewhere. For each surah we compare each opening letter's share of all the surah's letters with its share in the whole Quran.",
+      "summary": "In {above} of {cases} cases (across {surahs} surahs) the letter is more frequent in its surah than its Quran-wide average; in the rest it is lower or equal.",
+      "open": "Open the surah",
+      "ratio": "×{r} of average",
+      "here": "In the surah: {n} of {total}",
+      "quran": "In the whole Quran",
+      "caveat": "Counting rule: the Tanzil Uthmani text with all marks removed. Alif in every form (ا أ إ آ ٱ) is alif; ta marbuta is not ha; alif maqsura is not ya; a lone hamza and hamza on waw or ya are not counted. Another rule gives other numbers, which is why we state it."
+    },
+    "unique": {
+      "lead": "{roots} roots occur only once in the Quran, and {lemmas} dictionary entries (nouns or verbs) never repeat. These are the Quran's hapaxes: each sits in one place, and its meaning comes from its context and from Arabic, not from other occurrences.",
+      "search": "Search a root",
+      "surah": "Surah",
+      "allSurahs": "All surahs",
+      "shown": "{n} roots"
+    },
+    "method": {
+      "rules": {
+        "title": "Four counting rules",
+        "body": "Singular with no attached pronoun; singular with any affixes; every form of the word (singular, dual, plural); every derivative of the root. All come from the Quranic Arabic Corpus, and you can switch between them on every card."
+      },
+      "same": {
+        "title": "The same rule for both sides",
+        "body": "If one word is counted one way and its opposite another way until they match, the match is made by the counting. So we only say «holds» when one rule reaches the number for every word in the claim."
+      },
+      "base": {
+        "title": "The chance rate",
+        "body": "We show how many word pairs have equal counts without anyone claiming a secret for them. The pairs chosen for display are a few out of thousands: selection bias."
+      },
+      "limits": {
+        "title": "What this lab does not say",
+        "body": "It does not deny that the Quran is carefully composed, and it does not prove that counts are intended. It shows the count and its rule, nothing more. Inimitability as scholars define it concerns eloquence and meaning, which counting does not measure."
+      }
+    }
+  },
+  "topics": {
+    "eyebrow": "The Quran in your life",
+    "title": "Life topics",
+    "lead": "Pick what is on your mind: patience, anxiety, parents, provision, illness… and see every verse that uses that topic's words, with the words highlighted and a button to analyse each verse.",
+    "verses": "verses",
+    "words": "word occurrences",
+    "meccan": "Meccan",
+    "medinan": "Medinan",
+    "mostIn": "Most mentioned in:",
+    "how": "These are every verse in which the topic's words and roots occur in the Quranic Arabic Corpus: not an editor's pick, not AI. The highlighted word is why the verse appears, so read it in context.",
+    "matched": "{n} matching words",
+    "analyze": "Analyse this verse",
+    "open": "Open verse",
+    "context": "Analyse with context",
+    "pages": "Pages"
   }
 }
