@@ -13,7 +13,7 @@ describe("tafsir sources", () => {
   });
 
   it("returns the verse's own text, verbatim apart from markup", async () => {
-    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ text: "<b>قوله</b> تعالى ﴿قَدْ أَفْلَحَ﴾", surah: 91, ayah: 9 }), { status: 200 }) as Response & { url: string });
+    const fetchMock = vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify({ text: "<b>قوله</b> تعالى ﴿قَدْ أَفْلَحَ﴾", surah: 91, ayah: 9 }), { status: 200 }) as Response & { url: string });
     vi.stubGlobal("fetch", fetchMock);
     const r = await getTafsir(getTafsirSource("tabari")!, 91, 9);
     expect(r.text).toBe("قوله تعالى ﴿قَدْ أَفْلَحَ﴾");
