@@ -3,7 +3,7 @@ import { fail, json, parseBody } from "@/lib/api";
 import { getProvider } from "@/lib/ai";
 import { buildReportTurn, DEPTH_LIMITS, normalizeParams, parseRawReport, REPORT_SYSTEM, validateReport } from "@/lib/analysis/report";
 import { buildAnalysisInput, getVerseCounts } from "@/lib/analysis/report-input";
-import { getStoredReport, saveReport } from "@/lib/analysis/report-store";
+import { getStoredReport, getVerifiedPassages, saveReport } from "@/lib/analysis/report-store";
 import { getUserPlan } from "@/lib/billing/entitlements";
 import { FREE_PLAN } from "@/lib/billing/plans";
 import { aiMessagesLast24h } from "@/lib/billing/usage";
@@ -60,7 +60,7 @@ export async function POST(req: Request) {
   }
   if (!rateLimit(`${clientKey(req, user?.id)}:ai-burst`, 6, 60_000).ok) return fail(429, "rate_limited");
 
-  const input = await buildAnalysisInput(params);
+  const input = await buildAnalysisInput(params, { passages: await getVerifiedPassages() });
   if (!input) return fail(404, "range_not_found");
 
   let reply = "";
@@ -87,7 +87,7 @@ export async function POST(req: Request) {
   }
   const report = validateReport(raw, {
     docIds: new Set(input.docs.map((d) => d.id)),
-    crossRefs: input.facts.crossRefs,
+    facts: input.facts,
     verseCounts,
     lenses: params.lenses,
     strict: params.strict,

@@ -107,7 +107,7 @@ Default plans (editable in `/admin`): Explorer (free), Researcher $9.99/mo or $8
 ## Tests
 
 ```bash
-npm test                                   # unit tests (vitest), 88 tests
+npm test                                   # unit tests (vitest), 102 tests
 npm run typecheck && npm run lint
 DATABASE_URL=postgresql://postgres@localhost:5432/postgres npm run test:db   # migrations + RLS (throwaway DB)
 npm run build && npm start &               # then:
@@ -151,26 +151,42 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
   and reflection questions. For **96:1** there is additional curated content: iʿrāb, lexical notes (Ibn Fāris), contextual
   readings (al-Zamakhsharī, al-Ṭabarī, Ibn ʿĀshūr), with evidence categories and stated disagreement. **It is marked
   "draft – needs scholarly review"**: the quotations are paraphrases pending verification against the printed editions.
-- **Multi-layer analysis** (`/analysis`): a verse (with a context window of 0 to 5 verses), a passage, or a whole surah,
-  in seven collapsible layers. Options: depth (quick / deep / research), contemporary layer on or off, strict grounding.
-  - *Computed facts, no AI, always shown*: the text and its context, a word table (root, type, form) for ranges up to
-    160 words, the main roots (count in the range / in the Quran), the particles the Corpus tags, and cross-reference
-    candidates (verses outside the range sharing its roots, rarer roots weighing more; very common roots are skipped).
-    Each candidate links to its verse with the shared word highlighted.
-  - *Commentary, AI, on demand* (`POST /api/analysis`, one AI question, then saved in `analysis_reports` for everyone):
-    1 text and context (with the occasion of revelation), 2 roots and lexicon, 3 particles and grammar,
-    4 classification of the cross-references (clarifies / contrasts / develops), 5 contemporary and sunan readings with a
-    confidence marker, 6 weighing the approaches, 7 synthesis with open questions.
-  - *Checks applied to every reply before it is shown or saved* (`validateReport`): a cross-reference must be one of the
-    computed candidates and share the stated root; any `surah:ayah` in the text must exist; contemporary, psychological
-    or social wording is removed from layers 1 to 4; every synthesis entry lists the item ids it rests on; in strict
-    mode an item without a verified evidence id is removed. The report shows how many items the checks removed.
-  - *Export*: `GET /api/analysis/export?...&format=json|md`, and a print button for PDF.
-  - **Limits, stated plainly**: no dictionary is integrated, so layer 2's lexical background is the model's own wording
-    and cites only Corpus documents; cross-references are root-based, not semantic (no embeddings yet); layer 6 describes
-    approaches without naming scholars and is not checked against sources; the occasion reports are not checked against
-    printed sources; the layer-separation check is a wording check; nothing has been reviewed by specialists.
-    Generating commentary needs `ANTHROPIC_API_KEY` and the service-role key.
+- **Analysis engine** (`/analysis`, the core of the platform): a verse (with 0 to 5 context verses), a passage or a
+  whole surah, read in ten modes: 1 linguistic analysis, 2 word analysis, 3 non-synonymy (نفي الترادف), 4 thematic
+  tartil (الترتيل الموضوعي), 5 reading by Muhammad Shahrour's method, 6 comparison of readings, 7 theory of limits,
+  8 context and structure, 9 reflection and application, 10 research trail (كيف وصلنا إلى المعنى؟).
+  Options: depth, mode 9 on/off, strict grounding.
+  - *Pipeline* (`src/lib/analysis/`): `report-input.ts` computes the evidence from the corpus and the library (no AI):
+    text and context; word table (root, full morphology, occurrences in the Quran); particles; key roots and their
+    spread (Meccan/Medinan); tartil candidates (verses sharing the range's rarer subject roots; roots in more than a
+    tenth of all verses and a short list of generic roots never link verses on their own); synonymy pairs touching
+    the range with counted usage (`src/lib/quran/terms.ts`); Shahrour concepts matched by term or central verse; the
+    theory-of-limits example the verse belongs to, if any; verified passages of his books, if any. Each becomes a
+    citable document. `report.ts` holds the prompt, the schema and `validateReport`; `/api/analysis` generates the
+    commentary once, checks it, and caches it in `analysis_reports`.
+  - *Checks on every reply*: a word must be a word of the range; a tartil verse must be a computed candidate sharing
+    the stated root; a synonymy verdict must concern a pair the evidence raised; any `surah:ayah` must exist;
+    contemporary, psychological or scientific wording is removed from modes 1 to 4 and from the textual observations
+    of mode 8; **anything that looks like a quotation of Shahrour or cites a page is removed unless it cites a verified
+    passage**; a "Shahrour framework" position needs a library concept in the range; research-trail entries must name
+    the items they rest on; strict mode removes items without verified evidence. The page shows what was removed.
+  - *No verified source → fixed disclosure*: when no verified passage of his covers the range, mode 5 always shows
+    the statement that what follows is an application of his tools, not his position.
+- **Word comparison** (`/compare`): nine preset pairs (النبي/الرسول، الكتاب/القرآن، الإيمان/الإسلام، القلب/الفؤاد،
+  النظر/البصر، العلم/المعرفة، الخوف/الخشية، الرحمن/الرحيم، جاء/أتى) or any two roots or words: counts, forms,
+  Meccan/Medinan spread, roots distinctive of each, roots shared, every verse where both occur (both words
+  highlighted), and every occurrence of each. Usage only: it does not decide whether a distinction holds.
+- **Shahrour library** (`/library`, data in `src/lib/shahrour/library.ts`, passages in `library_passages`): nine
+  works (titles and years as generally cited), thirteen concepts in nine categories, each with his framework, the
+  usual understanding, the main objections, the open question and the central verses; the six cases of the theory
+  of limits with their usual examples. **No text of his books is held yet: every summary is labelled as an editorial
+  summary, not page-checked and not a quotation.** Verified passages (work, edition, chapter, page, a short quotation
+  where the law allows, verses) are added by editors in `library_passages` after checking a printed copy; only rows
+  marked `verified` are read by the engine.
+- **Known limits**: no licensed translation is shown; no dictionary is integrated (lexical background is the model's
+  own wording); tartil is root-based, so verses on the same subject in different words are reached only through the
+  word pairs (no embeddings yet); classical tafsir is described as an approach, not quoted; the separation and
+  attribution checks are wording checks; nothing has been reviewed by specialists.
 - **Search**: by verse reference (`2:255`), surah number or name, root, or Arabic text. It ignores diacritics and normalizes alif and hamza forms.
 - **Auth**: sign up, sign in, password reset and sign out with Supabase. Signed-out visits to `/dashboard` and `/admin` get a 307 to sign-in; the pages
   also check on the server.
@@ -185,14 +201,14 @@ The e2e script uses Playwright (`npx playwright install chromium` if it isn't al
 
 ## What was tested
 
-- Unit (vitest, 88 tests): the analysis report (request parsing, computed facts on real verses, and each check: references, layer separation, traceability, grounding); Supabase project pinning; pattern detection (synthetic cases, and the real text: 55:13 ×31, 77:15 ×11, endings cover all 6,236 verses); root quiz (deterministic, answers match Corpus roots, server-side scoring); particles index
+- Unit (vitest, 102 tests): the analysis engine on the six validation passages (33:40, 15:1 and 15:87, 49:14, 4:11 and 2:229, 91:7-10, 23:12-14): correct text, pairs raised with their counts, concepts and limits examples, tartil candidates that really share roots, no quotation in any document; every check on the model's reply (references, pairs, separation, attribution, traceability, grounding); term comparison counts (الكتاب 260 / القرآن 70, النبي 75 / الرسول 332, الرحمن 57 / الرحيم 116); every verse cited by the library exists; Supabase project pinning; pattern detection (synthetic cases, and the real text: 55:13 ×31, 77:15 ×11, endings cover all 6,236 verses); root quiz (deterministic, answers match Corpus roots, server-side scoring); particles index
   totals; surah profile; Tanzil word alignment and basmala headings; Tanzil text byte-identical to the source file; ar/en key and placeholder parity; morphology parsing of the real 96:1 rows (including
   the preposition-vs-plural `P` case); Arabic normalization; data integrity (114 surahs, 6,236 verses; root قرأ = 88
   occurrences, matching the Corpus); search; related verses; route validation; rate limiting; entitlement grace
   periods; the webhook handler (mapping, idempotency, plan change via the portal, failed invoices, unknown customer);
   Stripe signature verification; retrieval and citation verification.
 - Database: all migrations, the seed and the RLS tests on PostgreSQL 16. Users cannot read each other's data,
-  cannot forge subscriptions or analysis reports, and cannot promote themselves; anonymous users read plans but not notes; the service
+  cannot forge subscriptions or analysis reports, cannot read unverified library passages, and cannot promote themselves; anonymous users read plans but not notes; the service
   role writes billing data.
 - Browser (Playwright, Chromium): both directions, the reader, word selection, the root page, search, particles, patterns (index, refrain, root pair, verse links), the surah profile, the quiz, a 404, pricing, a
   language switch in both directions keeping path and query, the signed-out redirect, mobile overflow, and no client errors.

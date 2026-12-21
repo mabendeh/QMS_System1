@@ -87,17 +87,31 @@ function toVerse(surah: number, v: RawVerse): Verse {
   };
 }
 
+const parsed = new Map<number, Promise<Verse[]>>();
+
+/** All verses of a surah, parsed once per process (the data never changes). Treat the result as read-only. */
 export async function getVerses(surah: number): Promise<Verse[]> {
   const meta = await getSurah(surah);
   if (!meta) return [];
-  return (await getRawVerses(surah)).map((v) => toVerse(surah, v));
+  if (!parsed.has(surah)) {
+    parsed.set(
+      surah,
+      getRawVerses(surah).then(
+        (raw) => raw.map((v) => toVerse(surah, v)),
+        (err) => {
+          parsed.delete(surah);
+          throw err;
+        },
+      ),
+    );
+  }
+  return parsed.get(surah)!;
 }
 
 export async function getVerse(surah: number, ayah: number): Promise<Verse | undefined> {
   const meta = await getSurah(surah);
   if (!meta || !Number.isInteger(ayah) || ayah < 1 || ayah > meta.verses) return undefined;
-  const raw = (await getRawVerses(surah))[ayah - 1];
-  return raw ? toVerse(surah, raw) : undefined;
+  return (await getVerses(surah))[ayah - 1];
 }
 
 /** The verse before/after in mushaf order (crossing surah boundaries). */

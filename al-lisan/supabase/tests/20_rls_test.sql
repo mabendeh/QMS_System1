@@ -79,6 +79,11 @@ do $$ begin
     raise exception 'RLS FAIL: anon wrote an analysis report';
   exception when insufficient_privilege then null;
   end;
+  begin
+    insert into public.library_passages (work_id, page, summary, category, verification) values ('kitab-quran', '1', 'forged', 'method', 'verified');
+    raise exception 'RLS FAIL: anon wrote a library passage';
+  exception when insufficient_privilege then null;
+  end;
 end $$;
 
 -- Service role (webhook) can write subscriptions.
@@ -92,10 +97,14 @@ insert into public.analysis_reports (key, surah, from_ayah, to_ayah, locale, opt
   ('k1', 1, 1, 1, 'ar', '{}', '{}', 'test-model'),
   ('k2', 1, 2, 2, 'ar', '{}', '{}', 'test-model');
 update public.analysis_reports set verification = 'rejected' where key = 'k2';
+insert into public.library_passages (work_id, page, summary, verses, category, verification) values
+  ('kitab-quran', '51', 'verified', '{3:7}', 'muhkam-mutashabih', 'verified'),
+  ('kitab-quran', '52', 'draft', '{3:7}', 'muhkam-mutashabih', 'unverified');
 reset role;
 set local role anon;
 do $$ begin
   if (select count(*) from public.analysis_reports) <> 1 then raise exception 'anon must read exactly the non-rejected report'; end if;
+  if (select count(*) from public.library_passages) <> 1 then raise exception 'anon must read only verified passages'; end if;
 end $$;
 reset role;
 

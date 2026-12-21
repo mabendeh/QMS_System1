@@ -4,7 +4,7 @@ import { buttonClass, Container, inputClass, Notice } from "@/components/ui";
 import { isAIConfigured } from "@/lib/ai";
 import { normalizeParams, reportKey } from "@/lib/analysis/report";
 import { buildAnalysisInput, getVerseCounts } from "@/lib/analysis/report-input";
-import { getStoredReport } from "@/lib/analysis/report-store";
+import { getStoredReport, getVerifiedPassages } from "@/lib/analysis/report-store";
 import { getSurahs } from "@/lib/quran/data";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { getCurrentUser } from "@/lib/supabase/server";
@@ -51,7 +51,7 @@ export default async function AnalysisPage({ params, searchParams }: Props) {
       )
     : null;
 
-  const input = p ? await buildAnalysisInput(p) : null;
+  const input = p ? await buildAnalysisInput(p, { passages: await getVerifiedPassages() }) : null;
   const stored = p && input ? await getStoredReport(p) : null;
   const user = await getCurrentUser();
   const canGenerate = Boolean(user) || (!isSupabaseConfigured() && process.env.AI_ALLOW_ANONYMOUS === "true");

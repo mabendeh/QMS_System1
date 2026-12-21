@@ -1,7 +1,8 @@
 import { fail } from "@/lib/api";
 import { normalizeParams, reportKey, reportToMarkdown } from "@/lib/analysis/report";
 import { buildAnalysisInput, getVerseCounts } from "@/lib/analysis/report-input";
-import { getStoredReport } from "@/lib/analysis/report-store";
+import { getStoredReport, getVerifiedPassages } from "@/lib/analysis/report-store";
+import { NO_VERIFIED_SOURCE } from "@/lib/shahrour/library";
 
 /**
  * Export a report: ?surah=&from=&to=&window=&depth=&lenses=&strict=&locale=&format=json|md
@@ -11,13 +12,13 @@ export async function GET(req: Request) {
   const q = Object.fromEntries(new URL(req.url).searchParams);
   const params = normalizeParams(q, await getVerseCounts());
   if (!params) return fail(404, "range_not_found");
-  const input = await buildAnalysisInput(params);
+  const input = await buildAnalysisInput(params, { passages: await getVerifiedPassages() });
   if (!input) return fail(404, "range_not_found");
   const stored = await getStoredReport(params);
   const name = `al-lisan-${params.surah}-${params.from}-${params.to}-${params.locale}`;
 
   if (q.format === "md") {
-    return new Response(reportToMarkdown(params, input.facts, stored), {
+    return new Response(reportToMarkdown(params, input.facts, stored, NO_VERIFIED_SOURCE), {
       headers: { "content-type": "text/markdown; charset=utf-8", "content-disposition": `attachment; filename="${name}.md"` },
     });
   }
