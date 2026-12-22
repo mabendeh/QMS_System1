@@ -194,7 +194,23 @@
     "lead": "All Quranic words built on this root, with their lemmas. The root groups related words; it does not fix the meaning of each one.",
     "lemmas": "Lemmas (dictionary forms)",
     "occurrences": "Occurrences",
-    "notFound": "This root is not in the corpus."
+    "notFound": "This root is not in the corpus.",
+    "inSurahs": "in {n} surahs",
+    "meccan": "Meccan",
+    "medinan": "Medinan",
+    "openConcordance": "Open in the concordance",
+    "topSurahs": "Most frequent in",
+    "family": "Root family",
+    "familyNote": "Grouped by morphological build as tagged in the Quranic Arabic Corpus. The grouping is grammatical, not semantic: two words in one group share a pattern, not a meaning.",
+    "passive": "{n} in the passive voice",
+    "cls": {
+      "verb": "Verb",
+      "act": "Active participle",
+      "pass": "Passive participle",
+      "vn": "Verbal noun",
+      "adj": "Adjective",
+      "noun": "Noun"
+    }
   },
   "search": {
     "title": "Search",
