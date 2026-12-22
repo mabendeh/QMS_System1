@@ -1,3 +1,4 @@
+import { categoryById } from "./atlas/taxonomy";
 /**
  * Pure route validation used by the proxy so that unknown URLs get a real HTTP 404
  * (pages stream, so a notFound() thrown during render can only produce a "soft" 404).
@@ -15,7 +16,7 @@ export type RouteData = {
   patterns: Set<string>;
 };
 
-const STATIC = new Set(["", "quran", "particles", "patterns", "learn", "search", "sources", "pricing", "assistant", "analysis", "compare", "library", "secrets", "topics", "study", "promises", "concordance", "dashboard", "admin"]);
+const STATIC = new Set(["", "quran", "particles", "patterns", "learn", "search", "sources", "pricing", "assistant", "analysis", "compare", "library", "secrets", "topics", "study", "promises", "concordance", "atlas", "dashboard", "admin"]);
 const AUTH = new Set(["login", "signup", "forgot", "update-password"]);
 const PROTECTED = new Set(["dashboard", "admin"]);
 
@@ -47,6 +48,11 @@ export function checkRoute(segments: string[], data: RouteData): RouteCheck {
   }
   if (head === "patterns" && a !== undefined) {
     return b !== undefined && data.patterns.has(`${a}|${b}`) ? "ok" : "not-found";
+  }
+  if (head === "atlas" && a !== undefined) {
+    const cat = categoryById.get(a);
+    if (!cat) return "not-found";
+    return b === undefined || cat.concepts.some((c) => c.id === `${a}.${b}`) ? "ok" : "not-found";
   }
   if (head === "admin" && a === "research") return b === undefined ? "protected" : "not-found";
   if (head === "auth") {

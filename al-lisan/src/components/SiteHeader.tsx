@@ -20,11 +20,12 @@ export async function SiteHeader() {
   const primary = [
     { href: "/study", label: t("nav.study") },
     { href: "/quran", label: t("nav.quran") },
+    { href: "/atlas", label: t("nav.atlas") },
     { href: "/promises", label: t("nav.promises") },
     { href: "/concordance", label: t("nav.concordance") },
-    { href: "/topics", label: t("nav.topics") },
   ] as const;
   const more = [
+    { href: "/topics", label: t("nav.topics") },
     { href: "/analysis", label: t("nav.analysis") },
     { href: "/compare", label: t("nav.compare") },
     { href: "/secrets", label: t("nav.secrets") },

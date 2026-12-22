@@ -14,6 +14,8 @@ import { CONFIDENCE_LABEL, TYPE_COLOR, TYPE_LABEL, VERSE_TYPES, type VerseType }
 import { getAllMixes, getPassagesOfType } from "@/lib/quran/verse-types";
 import { getReviewedStudy } from "@/lib/research/review";
 import { getPromises, PROMISE_LABEL } from "@/lib/quran/promises";
+import { verseConcepts } from "@/lib/atlas/index";
+import { categoryById, conceptById } from "@/lib/atlas/taxonomy";
 import { conceptsFor } from "@/lib/shahrour/library";
 import { getShahrourReading } from "@/lib/shahrour/reading";
 import { getTafsirsLight } from "@/lib/tafsir/fetch";
@@ -168,6 +170,8 @@ export default async function StudyPage({ params, searchParams }: Props) {
   const seg = a ? study.segments.find((g) => a >= g.from && a <= g.to) : null;
   const [tafsirs, shahrour, related] = a ? await Promise.all([getTafsirsLight(s, a), getShahrourReading(s, a), getRelatedVerses(s, a, 6)]) : [null, null, null];
   const promise = a ? (await getPromises()).find((p) => p.key === `${s}:${a}`) ?? null : null;
+  const atlasTopics = a ? await verseConcepts(s, a) : [];
+  const ta = await getTranslations("atlas");
   const relatedTexts = related ? await Promise.all(related.map(async (r) => ({ ...r, text: (await getVerses(r.surah))[r.ayah - 1]?.text ?? "" }))) : [];
   const surahConcepts = conceptsFor(verses.flatMap((v) => v.words.map((w) => ({ root: w.root ?? null, lemma: w.lemma ?? null }))), verses.map((v) => v.key));
   const mainKinds = VERSE_TYPES.filter((k) => k !== "general" && study.mix[k] > 0).sort((x, y) => study.mix[y] - study.mix[x]).slice(0, 3);
@@ -305,6 +309,27 @@ export default async function StudyPage({ params, searchParams }: Props) {
                   </ul>
                 </Panel>
               </div>
+
+              <Panel title={ta("verseTopics")} id="verse-topics" note={ta("verseTopicsNote")}>
+                {atlasTopics.length ? (
+                  <ul className="flex flex-wrap gap-2" data-testid="verse-topics">
+                    {atlasTopics.map((x) => {
+                      const c = conceptById.get(x.id)!;
+                      return (
+                        <li key={x.id}>
+                          <Link href={`/atlas/${x.id.replace(".", "/")}`} className="flex items-baseline gap-1.5 rounded-full border border-line bg-paper px-3 py-1 text-sm hover:border-emerald-600">
+                            <span className="text-xs text-ink-soft">{categoryById.get(c.category)!.icon}</span>
+                            <span className="text-emerald-900">{c.name[locale]}</span>
+                            <span className="quran text-base text-ink-soft" lang="ar">{x.words.map((k) => verse.tanzilWords?.[k] ?? verse.words[k].text).join("، ")}</span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="text-sm text-ink-soft">—</p>
+                )}
+              </Panel>
 
               <Panel title={t("words")} id="verse-words" note={t("wordsNote")}>
                 <div className="overflow-x-auto">
