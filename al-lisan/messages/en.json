@@ -25,7 +25,9 @@
       "secrets": "Secrets",
       "topics": "Life topics",
       "study": "Study a surah",
-      "promises": "Laws & promises"
+      "promises": "Laws & promises",
+      "concordance": "Concordance",
+      "more": "More"
     },
     "language": "Language",
     "switchTo": "العربية",
@@ -962,5 +964,68 @@
     "method1": "By exact phrases in the Uthmani text, so every verse here contains the highlighted words and you can check it.",
     "method2": "The list is not complete: new phrases are added after review, and the Quran has more conditional promises than are gathered here.",
     "method3": "The text sets the promise and its condition. Its form, timing and scope (this world or the next, every believer or the messengers and their followers) are the commentators' question: read them at each verse, and do not take it as a guaranteed law."
+  },
+  "concordance": {
+    "eyebrow": "Corpus tools",
+    "title": "Concordance",
+    "lead": "Find a word, root, dictionary entry or phrase across the whole Quran, see every occurrence in context, how it is distributed over the surahs, and which words keep it company more than expected.",
+    "q": "Search for",
+    "qHint": "e.g. صبر, or حقا علينا, or *قلوب*",
+    "by": "Search by",
+    "byOpt": {
+      "word": "Word as written",
+      "root": "Root",
+      "lemma": "Dictionary entry",
+      "phrase": "Phrase"
+    },
+    "pos": "Part of speech",
+    "posOpt": {
+      "all": "All",
+      "N": "Noun",
+      "V": "Verb",
+      "P": "Particle",
+      "PN": "Proper noun",
+      "ADJ": "Adjective"
+    },
+    "rev": "Meccan or Medinan",
+    "revAll": "All",
+    "meccan": "Meccan",
+    "medinan": "Medinan",
+    "window": "Collocation window",
+    "from": "From surah",
+    "to": "To surah",
+    "search": "Search",
+    "examples": "Examples:",
+    "ex": {
+      "root": "root",
+      "lemma": "entry",
+      "phrase": "phrase",
+      "word": "word containing"
+    },
+    "none": "No results. Try another search type, or use * for any letters before or after.",
+    "hits": "occurrences",
+    "verses": "verses",
+    "surahs": "surahs",
+    "mecMed": "Meccan / Medinan",
+    "distTitle": "Distribution over the surahs",
+    "distNote": "Occurrences per surah, and per thousand words of the surah (‰). Tap a surah to restrict the search to it.",
+    "moreSurahs": "and {n} more surahs.",
+    "collTitle": "Collocates: what keeps it company more than expected",
+    "collNote": "Words within {w} words before or after an occurrence, in the same verse, compared with their frequency in the whole Quran, ranked by log-likelihood (G²). Particles and pronouns are left out. Statistical association is not evidence of meaning.",
+    "col": {
+      "lemma": "Entry",
+      "before": "Before",
+      "after": "After",
+      "observed": "Observed",
+      "expected": "Expected",
+      "ll": "G²",
+      "mi": "MI"
+    },
+    "noColl": "Not enough collocates (at least 3 occurrences).",
+    "kwicTitle": "Occurrences in context",
+    "export": "Export CSV",
+    "pages": "Pages",
+    "moreViaExport": "Use the export for the remaining results.",
+    "method": "Source: the Uthmani text from the Tanzil project; roots, entries and parts of speech from the Quranic Arabic Corpus. Word search matches letters after removing vowel marks and unifying hamza forms."
   }
 }

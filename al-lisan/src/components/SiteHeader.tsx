@@ -16,20 +16,23 @@ export async function SiteHeader() {
   const user = await getCurrentUser();
   const admin = user ? await isAdmin(user.id) : false;
 
-  const links = [
+  // The main journeys stay in view; the rest of the research tools sit under «More».
+  const primary = [
     { href: "/study", label: t("nav.study") },
     { href: "/quran", label: t("nav.quran") },
-    { href: "/analysis", label: t("nav.analysis") },
     { href: "/promises", label: t("nav.promises") },
+    { href: "/concordance", label: t("nav.concordance") },
     { href: "/topics", label: t("nav.topics") },
-    { href: "/secrets", label: t("nav.secrets") },
+  ] as const;
+  const more = [
+    { href: "/analysis", label: t("nav.analysis") },
     { href: "/compare", label: t("nav.compare") },
+    { href: "/secrets", label: t("nav.secrets") },
     { href: "/library", label: t("nav.library") },
     { href: "/particles", label: t("nav.particles") },
     { href: "/patterns", label: t("nav.patterns") },
     { href: "/search", label: t("nav.search") },
     { href: "/learn", label: t("nav.learn") },
-    { href: "/assistant", label: t("nav.assistant") },
     { href: "/pricing", label: t("nav.pricing") },
     { href: "/sources", label: t("nav.sources") },
   ] as const;
@@ -44,15 +47,27 @@ export async function SiteHeader() {
           <span className="font-display text-lg leading-none">{t("appName")}</span>
         </Link>
         <nav aria-label="main" className="ms-4 hidden items-center gap-1 lg:flex">
-          {links.map((l) => (
+          {primary.map((l) => (
             <Link
               key={l.href}
               href={l.href}
-              className="rounded-full px-3 py-1.5 text-sm text-ink-soft transition hover:bg-emerald-50 hover:text-emerald-900"
+              className="whitespace-nowrap rounded-full px-3 py-1.5 text-sm text-ink-soft transition hover:bg-emerald-50 hover:text-emerald-900"
             >
               {l.label}
             </Link>
           ))}
+          <details className="relative">
+            <summary className="cursor-pointer list-none whitespace-nowrap rounded-full px-3 py-1.5 text-sm text-ink-soft hover:bg-emerald-50 hover:text-emerald-900">
+              {t("nav.more")} ▾
+            </summary>
+            <div className="absolute end-0 z-40 mt-2 grid w-56 gap-0.5 rounded-2xl border border-line bg-paper p-2 shadow-lg">
+              {more.map((l) => (
+                <Link key={l.href} href={l.href} className="rounded-xl px-3 py-2 text-sm text-ink-soft hover:bg-emerald-50 hover:text-emerald-900">
+                  {l.label}
+                </Link>
+              ))}
+            </div>
+          </details>
         </nav>
         <div className="ms-auto flex items-center gap-2">
           <LanguageSwitcher signedIn={Boolean(user)} />
@@ -75,7 +90,7 @@ export async function SiteHeader() {
         </div>
       </Container>
       <nav aria-label="mobile" className="flex gap-1 overflow-x-auto border-t border-line px-4 py-2 lg:hidden">
-        {links.map((l) => (
+        {[...primary, ...more].map((l) => (
           <Link key={l.href} href={l.href} className="whitespace-nowrap rounded-full px-3 py-1 text-sm text-ink-soft hover:bg-emerald-50">
             {l.label}
           </Link>
