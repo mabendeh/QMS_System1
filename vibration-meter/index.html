@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vibration and frequency meter</title>
+<meta name="claude:search" content="A measuring tool that uses a phone's motion sensor to measure machine vibration and its microphone to measure sound frequency. Shows the main frequency in Hz and rpm, velocity, acceleration, displacement, a live waveform and a frequency spectrum. Opens CSV and audio files, and keeps a list of saved readings. Also called a vibrometer, FFT spectrum analyzer or tachometer.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Outfit:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#eef5fb);--mute:light-dark(#52637a,#a3b4c8);--line:light-dark(#d9e1ea,#26384e);--band:light-dark(#4fb3e8,#123a57);--bandink:light-dark(#10223a,#fff);--s1:light-dark(#257de0,#338ced);--hot:light-dark(#d9540b,#ff8a3d);--btn:light-dark(#10223a,#fff);--btnink:light-dark(#fff,#10223a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+.top{background:var(--band);color:var(--bandink)}
+h1,h2,.num{font-family:Outfit,system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(24px,4vw,34px);font-weight:600}h2{font-size:22px;font-weight:600;margin-bottom:6px}
+p{margin:0 0 10px;max-width:70ch}.mute{color:var(--mute);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+button,select,input{font:inherit;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 14px}
+button{cursor:pointer;font-weight:600}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.go{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+[aria-pressed=true]{background:var(--btn);color:var(--btnink)}
+label{display:grid;gap:4px;font-size:14px}label select,label input{width:100%}
+.modes{margin:18px 0 8px}#status{min-height:3em;margin:0}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px;align-items:end;margin-top:12px}
+#hz{font-size:clamp(64px,15vw,150px);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}#hz small{font-size:.32em;margin-left:.15em}
+#hzsub{font-size:18px;margin-top:6px}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:0}dt{font-size:14px}dd{margin:0;font:500 clamp(22px,3.4vw,30px)/1.15 Outfit,system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.charts{display:grid;gap:28px}.head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline}
+svg{display:block;width:100%;height:260px;touch-action:pan-y}#wave{height:170px}
+svg text{font-size:13px;fill:var(--mute)}svg .hl{fill:var(--ink);font-weight:600}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;align-items:end}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:36px}
+.alt{border-top:1px solid var(--line)}
+.zones{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;margin:14px 0 8px}
+.zones div{padding:10px;border:1px solid var(--line);font-size:14px}.zones b{display:block;font-size:20px}
+.zones .on{background:var(--ink);color:var(--bg)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:9px 10px 9px 0;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:14px;color:var(--mute);font-weight:400}
+th:first-child,td:first-child{text-align:left}#log td:first-child{white-space:normal;min-width:120px}
+li{margin-bottom:6px;max-width:75ch}ul{padding-left:20px;margin:0}
+[hidden]{display:none!important}
+@media(max-width:640px){.hero{grid-template-columns:minmax(0,1fr)}.zones div{padding:8px 6px;font-size:13px}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="in">
+  <h1>Vibration and frequency meter</h1>
+  <div class="row modes">
+    <button id="m-motion" aria-pressed="false">Measure vibration</button>
+    <button id="m-mic" aria-pressed="false">Measure sound</button>
+    <button id="m-file">Open a file</button>
+    <button id="m-example" aria-pressed="true">Example</button>
+    <button id="stop" hidden>Stop and hold</button>
+    <input type="file" id="file" accept=".csv,.txt,.tsv,audio/*" hidden>
+  </div>
+  <p id="status" role="status"></p>
+  <div class="hero">
+    <div><div>Main frequency</div><div id="hz" class="num">–</div><div id="hzsub"></div></div>
+    <dl id="stats"></dl>
+  </div>
+</div></header>
+
+<main>
+<section class="band"><div class="in charts">
+  <div><div class="head"><h2>Frequency spectrum</h2><span class="mute" id="specread"></span></div><svg id="spec" role="img" aria-label="Frequency spectrum"></svg></div>
+  <div><div class="head"><h2>Waveform</h2><span class="mute" id="waveinfo"></span></div><svg id="wave" role="img" aria-label="Waveform"></svg></div>
+</div></section>
+
+<section class="band alt"><div class="in"><h2>Settings</h2>
+  <div class="set" id="settings">
+    <label class="v">Direction<select id="axis"><option value="auto">Strongest axis</option><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select></label>
+    <label class="v">Spectrum shows<select id="quantity"><option value="vel">Velocity, mm/s</option><option value="acc">Acceleration, m/s²</option></select></label>
+    <label class="v">Ignore below<select id="low"><option value="2">2 Hz</option><option value="5" selected>5 Hz</option><option value="10">10 Hz</option></select></label>
+    <label class="v">Averaging time<select id="win"><option value="4">4 seconds</option><option value="8" selected>8 seconds</option><option value="16">16 seconds</option></select></label>
+    <label class="s">Sound range<select id="range"><option value="500">20 to 500 Hz</option><option value="2000" selected>20 to 2,000 Hz</option><option value="5000">20 to 5,000 Hz</option><option value="20000">20 to 20,000 Hz</option></select></label>
+    <label>Machine speed, rpm (optional)<input id="rpm" type="number" min="1" step="any" inputmode="decimal" placeholder="e.g. 1200"></label>
+    <label class="v">File sample rate, Hz (if no time column)<input id="fs" type="number" min="1" step="any" inputmode="decimal" placeholder="e.g. 1000"></label>
+  </div>
+</div></section>
+
+<section class="band alt"><div class="in two">
+  <div><h2>Strongest frequencies</h2>
+    <div class="scroll"><table><thead id="peakh"></thead><tbody id="peaks"></tbody></table></div>
+    <p class="mute" id="peaknote" style="margin-top:10px"></p></div>
+  <div id="sev"><h2>Severity check</h2>
+    <label>Machine class<select id="cls"><option value="0">Class I: small, up to 15 kW</option><option value="1" selected>Class II: medium, 15 to 75 kW</option><option value="2">Class III: large, rigid foundation</option><option value="3">Class IV: large, flexible foundation</option></select></label>
+    <div class="zones" id="zones"></div>
+    <p id="zonenote" class="mute"></p></div>
+</div></section>
+
+<section class="band alt"><div class="in"><h2>Saved readings</h2>
+  <form class="row" id="save" style="margin:12px 0">
+    <label style="flex:1 1 220px">Machine and measuring point<input id="name" maxlength="80" placeholder="e.g. Conveyor 2 motor, drive end" autocomplete="off"></label>
+    <button class="go" id="saveb">Save reading</button><button type="button" id="export">Export CSV</button>
+  </form>
+  <p id="saveinfo" class="mute" role="status"></p>
+  <div class="scroll"><table id="log"><thead><tr><th>Point</th><th>Time</th><th>Hz</th><th>rpm</th><th>mm/s RMS</th><th>m/s² RMS</th><th>Sound dB</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  <p class="mute" style="margin-top:10px">Readings stay in this browser on this device. Export them to keep a copy.</p>
+</div></section>
+
+<section class="band alt"><div class="in"><h2>Getting a good measurement</h2><ul>
+  <li>Only measure where it is safe to reach. Never put a phone on or near rotating parts, and follow your site's guarding rules.</li>
+  <li>Hold the phone flat and firmly on a solid part of the machine, such as a bearing housing. Take off a soft case, and use the same spot and position each time.</li>
+  <li>Phone motion sensors usually report about 60 times a second, so they only see up to about 30 Hz (1,800 rpm). Faster vibration can show up at a false, lower frequency.</li>
+  <li>For faster machines use Measure sound, or open a CSV recorded with a high-rate accelerometer.</li>
+  <li>Sound levels are relative to the microphone's maximum. They are not calibrated dB(A) and can't be used for noise exposure.</li>
+  <li>Use this to screen and compare. A calibrated vibration meter is needed for acceptance, safety or shutdown decisions.</li>
+</ul></div></section>
+</main>
+
+<script id="dsp">
+/* Signal maths only: no page access, so test.mjs can run it on its own. */
+const DSP={
+  fft(re,im){
+    const n=re.length;
+    for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+    for(let len=2;len<=n;len<<=1){
+      const h=len>>1,c=new Float64Array(h),s=new Float64Array(h);
+      for(let k=0;k<h;k++){c[k]=Math.cos(2*Math.PI*k/len);s[k]=-Math.sin(2*Math.PI*k/len)}
+      for(let i=0;i<n;i+=len)for(let k=0;k<h;k++){
+        const a=i+k,b=a+h,x=re[b]*c[k]-im[b]*s[k],y=re[b]*s[k]+im[b]*c[k];
+        re[b]=re[a]-x;im[b]=im[a]-y;re[a]+=x;im[a]+=y;
+      }
+    }
+  },
+  detrend(x){
+    const n=x.length,m=(n-1)/2;let mean=0,sxy=0,sxx=0;
+    for(let i=0;i<n;i++)mean+=x[i]/n;
+    for(let i=0;i<n;i++){sxy+=(i-m)*(x[i]-mean);sxx+=(i-m)**2}
+    const k=sxx?sxy/sxx:0;return Float64Array.from(x,(v,i)=>v-mean-k*(i-m));
+  },
+  /* Samples arrive unevenly. Straight-line resampling would read up to 20% low, so:
+     even enough: use as is; short: keep the real times for a direct transform;
+     long: 8-point Lagrange interpolation onto an even grid. */
+  resample(t,cols){
+    const n=t.length,fs=(n-1)/(t[n-1]-t[0]);let dev=0;
+    for(let i=0;i<n;i++)dev=Math.max(dev,Math.abs((t[i]-t[0])*fs-i));
+    if(dev<.02)return {fs,cols};
+    if(n<=2048)return {fs,cols,t};
+    const out=cols.map(()=>new Float64Array(n)),L=new Float64Array(8);
+    for(let i=0,j=0;i<n;i++){
+      const x=t[0]+i/fs;while(j<n-2&&t[j+1]<x)j++;
+      const s=Math.max(0,Math.min(n-8,j-3));
+      for(let a=0;a<8;a++){L[a]=1;for(let b=0;b<8;b++)if(b!==a)L[a]*=(x-t[s+b])/(t[s+a]-t[s+b])}
+      cols.forEach((c,q)=>{let v=0;for(let a=0;a<8;a++)v+=L[a]*c[s+a];out[q][i]=v});
+    }
+    return {fs,cols:out};
+  },
+  /* x in m/s² (or raw audio). Gives amplitude spectrum, band RMS values and peaks. */
+  analyze(x,fs,low,high,t){
+    const N=x.length,d=DSP.detrend(x);let n=1;while(n<N)n<<=1;if(n<16384)n*=4;
+    const re=new Float64Array(n),im=new Float64Array(n);let sw=0,sw2=0;
+    if(!t){
+      for(let i=0;i<N;i++){const w=.5-.5*Math.cos(2*Math.PI*i/N);re[i]=d[i]*w;sw+=w;sw2+=w*w}
+      DSP.fft(re,im);
+    }else for(let i=0;i<N;i++){
+      const u=(t[i]-t[0])*fs,g=(t[Math.min(N-1,i+1)]-t[Math.max(0,i-1)])*fs/(i&&i<N-1?2:1);
+      const w=(.5-.5*Math.cos(2*Math.PI*u/N))*g,a=2*Math.PI*u/n,c=Math.cos(a),s=-Math.sin(a);
+      let p=d[i]*w,q=0;sw+=w;sw2+=w*w;
+      for(let k=0;k<n/2;k++){re[k]+=p;im[k]+=q;const z=p*c-q*s;q=p*s+q*c;p=z}
+    }
+    const df=fs/n,h=n>>1,amp=new Float64Array(h);
+    high=Math.min(high||Infinity,fs/2);
+    const k0=Math.max(1,Math.ceil(low/df)),k1=Math.min(h-1,Math.floor(high/df));
+    let a2=0,v2=0;
+    for(let k=1;k<h;k++){
+      const p=re[k]**2+im[k]**2;amp[k]=2*Math.sqrt(p)/sw;
+      if(k>=k0&&k<=k1){const ms=2*p/(n*sw2);a2+=ms;v2+=ms/(2*Math.PI*k*df)**2}
+    }
+    const band=amp.slice(k0,k1+1).sort(),floor=(band[band.length>>1]||0)*5;
+    let c=[];
+    for(let k=k0;k<=k1;k++)if(amp[k]>floor&&amp[k]>=amp[k-1]&&amp[k]>(amp[k+1]||0))c.push(k);
+    c.sort((a,b)=>amp[b]-amp[a]);
+    const sep=2.5*fs/N,peaks=[];
+    for(const k of c){
+      if(peaks.length>=5||amp[k]<amp[c[0]]*.05||amp[k]<1e-9)break;
+      const l=Math.log(amp[k-1]||1e-30),m=Math.log(amp[k]),r=Math.log(amp[k+1]||1e-30),q=l-2*m+r;
+      const o=q<0?Math.max(-.5,Math.min(.5,.5*(l-r)/q)):0,f=(k+o)*df;
+      if(peaks.some(p=>Math.abs(p.f-f)<sep))continue;
+      const a=Math.exp(m-.25*(l-r)*o),w=2*Math.PI*f;
+      peaks.push({f,a,vel:a/w/Math.SQRT2*1e3,disp:2*a/w**2*1e6});
+    }
+    return {fs,df,amp,low,high,peaks,acc:Math.sqrt(a2),vel:Math.sqrt(v2)*1e3,wave:d,res:fs/N};
+  },
+  /* ISO 10816-1 Annex B limits, mm/s RMS */
+  LIMITS:[[.71,1.8,4.5],[1.12,2.8,7.1],[1.8,4.5,11.2],[2.8,7.1,18]],
+  zone(v,c){return DSP.LIMITS[c].filter(l=>v>l).length},
+  parseCSV(text,fsHint){
+    const lines=text.replace(/^\uFEFF/,'').split(/\r?\n/).filter(l=>l.trim());
+    const s=lines[Math.min(3,lines.length-1)]||'',sep=s.includes(';')?';':s.includes('\t')?'\t':',';
+    const num=v=>{v=v.trim().replace(/^"|"$/g,'');if(sep!==',')v=v.replace(',','.');return v===''?NaN:+v};
+    let head=[],rows=[];
+    for(const l of lines){const p=l.split(sep),r=p.map(num);if(r.some(Number.isFinite)&&Number.isFinite(r[0]))rows.push(r);else if(!rows.length)head=p.map(v=>v.trim().replace(/^"|"$/g,'').toLowerCase())}
+    if(rows.length<32)throw Error('That file has fewer than 32 rows of numbers, so there is nothing to analyse.');
+    const w=rows[0].length;let ti=head.findIndex(h=>/^(t|time|timestamp|seconds?|ms)\b|time/.test(h));
+    if(ti<0&&w>1&&rows.every((r,i)=>!i||r[0]>rows[i-1][0]))ti=0;
+    const ci=[...Array(w).keys()].filter(i=>i!==ti&&!/abs|total|magnitude|index|sample/.test(head[i]||'')).slice(0,3);
+    if(!ci.length)throw Error('No measurement column was found in that file.');
+    rows=rows.filter(r=>ci.every(i=>Number.isFinite(r[i]))&&(ti<0||Number.isFinite(r[ti]))).slice(-131072);
+    if(rows.length<32)throw Error('That file has too many gaps to analyse.');
+    const cols=ci.map(i=>{const g=/\(g\)|\[g\]|_g$|\bg$/.test(head[i]||'')?9.80665:1;return rows.map(r=>r[i]*g)});
+    if(ti<0){if(!(fsHint>0))throw Error('This file has no time column. Enter its sample rate under Settings, then open it again.');return {fs:fsHint,cols}}
+    const t=rows.map(r=>r[ti]),dt=(t[t.length-1]-t[0])/(t.length-1);
+    if(!(dt>0))throw Error('The time column does not increase, so the frequency cannot be worked out.');
+    const h=head[ti]||'',k=/\bms\b|milli/.test(h)?1e-3:/\bus\b|µs|micro/.test(h)?1e-6:/\bns\b|nano/.test(h)?1e-9:/\bs\b|sec/.test(h)?1:dt>=1e5?1e-9:dt>=1?1e-3:1;
+    return DSP.resample(t.map(v=>v*k),cols);
+  }
+};
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),fmt=(v,d)=>v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const sig=v=>fmt(v,v>=100?0:v>=10?1:2);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('vibmeter.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('vibmeter.'+k,JSON.stringify(v));return true}catch{return false}}};
+let src='example',kind='v',live=false,data=null,res=null,axisNow=2,token=0,cleanup=null,hover=null,log=store.get('log',[]);
+const say=t=>$('status').textContent=t;
+
+/* Settings are remembered */
+const FIELDS=['axis','quantity','low','win','range','rpm','fs','cls','name'],saved=store.get('settings',{});
+for(const f of FIELDS)if(saved[f]!=null){const was=$(f).value;$(f).value=saved[f];if($(f).value!==String(saved[f]))$(f).value=was}
+for(const f of FIELDS)$(f).addEventListener('input',()=>{store.set('settings',Object.fromEntries(FIELDS.map(i=>[i,$(i).value])));if(f!=='name')compute()});
+
+/* Platform services, when the page is opened inside Claude */
+let perms=null,dl=null;const pstate={};
+const use=n=>window.claude?.use?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null);
+use('permissions').then(async p=>{perms=p;for(const n of['motion','microphone'])try{pstate[n]=await p?.state?.(n)}catch{}});
+use('downloads').then(d=>dl=d);
+
+function setMode(s,k,on){
+  src=s;kind=k;live=on;
+  for(const m of['motion','mic','example'])$('m-'+m).setAttribute('aria-pressed',String(m===s));
+  $('stop').hidden=!on;
+  document.querySelectorAll('.v').forEach(e=>e.hidden=k!=='v');document.querySelectorAll('.s').forEach(e=>e.hidden=k!=='s');
+  $('sev').hidden=k!=='v';$('saveb').disabled=s==='example';
+  $('saveinfo').textContent=s==='example'?'Take a measurement or open a file to save a reading.':'';
+}
+function halt(){token++;cleanup?.();cleanup=null;live=false;$('stop').hidden=true}
+function blank(){data=null;res=null;render()}
+
+/* ---- sources ---- */
+function example(){
+  halt();setMode('example','v',false);
+  const fs=100,n=1600,x=[[],[],[]];
+  for(let i=0;i<n;i++){const t=i/fs,w=2*Math.PI*20*t,r=()=>(Math.random()-.5)*.16;
+    x[0].push(.12*Math.sin(w)+r());x[1].push(.2*Math.sin(w+1)+r());x[2].push(9.81+.42*Math.sin(w)+.16*Math.sin(2*w+.6)+.07*Math.sin(3*w)+r())}
+  data={fs,cols:x};say('This is a simulated example: a machine turning at 1,200 rpm. Choose Measure vibration or Measure sound to take a real reading.');compute();
+}
+async function motion(){
+  halt();const my=token;setMode('motion','v',true);blank();
+  const fail=m=>{if(my!==token)return;halt();say(m)};
+  const no='No motion sensor data is available here. Open this page in Safari or Chrome on a phone (not inside the Claude app), and allow motion access.';
+  if(!('DeviceMotionEvent' in window))return fail(no);
+  say('Waiting for the motion sensor…');
+  try{
+    if(perms&&pstate.motion==='unavailable')return fail(no);
+    if(perms?.request&&pstate.motion!=='granted'){await perms.request(['motion']);pstate.motion='granted'}
+    if(DeviceMotionEvent.requestPermission&&await DeviceMotionEvent.requestPermission()!=='granted')return fail('Motion access was not allowed. Reload the page and allow it to measure vibration.');
+  }catch{return fail('Motion access did not start. Tap Measure vibration again. If it still fails, open this page in Safari or Chrome on a phone, not inside the Claude app.')}
+  if(my!==token)return;
+  const T=[],C=[[],[],[]];let seen=false;
+  const on=e=>{
+    const g=e.accelerationIncludingGravity?.x!=null?e.accelerationIncludingGravity:e.acceleration;if(g?.x==null)return;
+    const t=e.timeStamp/1e3,last=T[T.length-1];seen=true;
+    if(last!=null&&t<=last)return;
+    if(last!=null&&t-last>.25){T.length=0;C.forEach(c=>c.length=0)}
+    T.push(t);[g.x,g.y,g.z].forEach((v,i)=>C[i].push(v));
+    let cut=0;while(T[cut]<t-16.5)cut++;if(cut){T.splice(0,cut);C.forEach(c=>c.splice(0,cut))}
+  };
+  addEventListener('devicemotion',on);
+  const quiet=setTimeout(()=>{if(!seen)fail(no)},2500);
+  const tick=setInterval(()=>{
+    if(T.length<32)return;
+    const need=+$('win').value,span=T[T.length-1]-T[0];
+    if(span<2){say('Collecting data. Hold the phone still against the machine…');return}
+    const s=T.findIndex(t=>t>=T[T.length-1]-need);
+    data=DSP.resample(T.slice(s),C.map(c=>c.slice(s)));compute();
+    say(span<need-.5?`Settling: ${Math.floor(span)} of ${need} seconds collected.`:`Measuring ${Math.round(data.fs)} times a second, so it can see up to ${fmt(data.fs/2,0)} Hz (${fmt(data.fs*30,0)} rpm).`);
+  },400);
+  let lock;navigator.wakeLock?.request('screen').then(l=>{lock=l;if(my!==token)l.release()}).catch(()=>{});
+  cleanup=()=>{removeEventListener('devicemotion',on);clearInterval(tick);clearTimeout(quiet);lock?.release().catch(()=>{})};
+}
+async function mic(){
+  halt();const my=token;setMode('mic','s',true);blank();say('Waiting for the microphone…');
+  let stream,ctx;
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw 0;
+    ctx=new(window.AudioContext||window.webkitAudioContext)();ctx.resume();
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  }catch(e){
+    ctx?.close();if(my!==token)return;halt();
+    say(e?.name==='NotFoundError'?'No microphone was found on this device.':'The microphone is not available. Allow access and tap Measure sound again, or open this page in Safari or Chrome rather than inside the Claude app.');return;
+  }
+  if(my!==token){stream.getTracks().forEach(t=>t.stop());ctx.close();return}
+  const an=ctx.createAnalyser();an.fftSize=32768;ctx.createMediaStreamSource(stream).connect(an);await ctx.resume();
+  if(my!==token){stream.getTracks().forEach(t=>t.stop());ctx.close();return}
+  const buf=new Float32Array(an.fftSize),t0=ctx.currentTime;
+  say('Listening. Hold the phone close to the source.');
+  const tick=setInterval(()=>{if(ctx.currentTime-t0<.8)return;an.getFloatTimeDomainData(buf);data={fs:ctx.sampleRate,cols:[Float64Array.from(buf)]};compute()},300);
+  cleanup=()=>{clearInterval(tick);stream.getTracks().forEach(t=>t.stop());ctx.close()};
+}
+async function openFile(f){
+  halt();const my=token;say('Reading '+f.name+'…');
+  try{
+    if(/\.(csv|txt|tsv)$/i.test(f.name)||/^text\//.test(f.type)){
+      const d=DSP.parseCSV(await f.text(),+$('fs').value);if(my!==token)return;setMode('file','v',false);data=d;
+      say(`${f.name}: ${fmt(d.cols[0].length,0)} samples at ${sig(d.fs)} Hz, read as acceleration in m/s² unless the heading says g.`);
+    }else{
+      const ctx=new(window.AudioContext||window.webkitAudioContext)();let a;
+      try{a=await ctx.decodeAudioData(await f.arrayBuffer())}catch{throw Error('That file could not be read. Use a CSV file or an audio recording.')}finally{ctx.close()}
+      if(my!==token)return;
+      const all=a.getChannelData(0),n=Math.min(all.length,131072),s=(all.length-n)>>1;
+      if(n<1024)throw Error('That recording is too short to analyse.');
+      setMode('file','s',false);data={fs:a.sampleRate,cols:[Float64Array.from(all.subarray(s,s+n))]};
+      say(`${f.name}: analysed ${sig(n/a.sampleRate)} seconds from the middle of the recording.`);
+    }
+    compute();
+  }catch(e){if(my===token)say(e.message)}
+}
+
+/* ---- results ---- */
+function compute(){
+  if(!data)return render();
+  if(kind==='s')res=DSP.analyze(data.cols[0],data.fs,20,+$('range').value);
+  else{
+    const low=+$('low').value,pick=$('axis').value;
+    if(pick==='auto'||!data.cols[pick]){
+      const all=data.cols.map(c=>DSP.analyze(c,data.fs,low,0,data.t));
+      let b=0;all.forEach((r,i)=>{if(r.vel>all[b].vel)b=i});
+      if(!all[axisNow]||all[b].vel>all[axisNow].vel*1.15)axisNow=b;
+      res=all[axisNow];
+    }else{axisNow=+pick;res=DSP.analyze(data.cols[axisNow],data.fs,low,0,data.t)}
+  }
+  render();
+}
+const dB=v=>20*Math.log10(Math.max(v,1e-7));
+function render(){
+  const r=res,p=r?.peaks[0],snd=kind==='s',rpm=+$('rpm').value;
+  $('hz').innerHTML=p?fmt(p.f,p.f<1000?1:0)+'<small>Hz</small>':'–';
+  $('hzsub').textContent=p?`${fmt(p.f*60,0)} cycles per minute`:r?'No clear frequency stands out':'';
+  const n=v=>v==null?'–':v,st=snd
+    ?[['Sound level, relative',n(r&&fmt(dB(r.acc*Math.SQRT2),0)+' dB')],['Second frequency',n(r?.peaks[1]&&sig(r.peaks[1].f)+' Hz')],['Period',n(p&&sig(1e3/p.f)+' ms')],['Resolution',n(r&&sig(r.res)+' Hz')]]
+    :[['Velocity',n(r&&sig(r.vel)+' mm/s RMS')],['Acceleration',n(r&&fmt(r.acc,2)+' m/s² RMS')],['Displacement',n(p&&sig(p.disp)+' µm pk-pk')],['Direction',n(r&&'XYZ'[axisNow]+' axis')]];
+  $('stats').innerHTML=st.map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('peakh').innerHTML='<tr><th>Hz</th><th>Per minute</th>'+(snd?'<th>Relative dB</th>':'<th>mm/s RMS</th>')+(rpm>0?'<th>× speed</th>':'')+'</tr>';
+  $('peaks').innerHTML=r?.peaks.map(q=>`<tr><td>${fmt(q.f,2)}</td><td>${fmt(q.f*60,0)}</td><td>${snd?fmt(dB(q.a),0):sig(q.vel)}</td>${rpm>0?`<td>${fmt(q.f*60/rpm,2)}×</td>`:''}</tr>`).join('')||'<tr><td colspan="4">No clear frequency yet.</td></tr>';
+  $('peaknote').textContent=!(rpm>0)?'Enter the machine speed under Settings to compare each frequency with it.':r&&rpm/60>r.high?`At ${fmt(rpm,0)} rpm the machine turns at ${sig(rpm/60)} Hz, which is beyond the ${sig(r.high)} Hz limit of this measurement.`:'1× speed often points to imbalance, and 2× to misalignment or looseness. Confirm before acting.';
+  if(!snd){
+    const c=+$('cls').value,L=DSP.LIMITS[c],z=r?DSP.zone(r.vel,c):-1,nm=['As new','Acceptable','Plan a repair','Damage risk'],rg=[`to ${L[0]}`,`to ${L[1]}`,`to ${L[2]}`,`over ${L[2]}`];
+    $('zones').innerHTML=nm.map((t,i)=>`<div class="${i===z?'on':''}"${i===z?' aria-current="true"':''}><b>${'ABCD'[i]}</b>${t}<br>${rg[i]} mm/s</div>`).join('');
+    const full=r&&r.low<=10&&r.high>=1000;
+    $('zonenote').textContent=!r?'':(full?'':`This covers only ${sig(r.low)} to ${sig(r.high)} Hz of the standard's 10 to 1,000 Hz, so the true zone may be worse than ${'ABCD'[z]}. `)+'Limits are from ISO 10816-1. Newer standards for specific machines may apply.';
+  }
+  draw();
+}
+
+/* ---- charts ---- */
+function nice(m){const e=10**Math.floor(Math.log10(m||1)),f=(m||1)/e;return(f<=1?1:f<=2?2:f<=5?5:10)*e}
+const tick=v=>String(+v.toPrecision(3)).replace(/^(\d{1,3})(\d{3})$/,'$1,$2');
+let geo=null;
+function frame(svg,x0,x1,y0,y1,xl,yl,ny){
+  const W=svg.clientWidth,H=svg.clientHeight,l=52,r=14,t=32,b=38,X=v=>l+(v-x0)/(x1-x0)*(W-l-r),Y=v=>H-b-(v-y0)/(y1-y0)*(H-t-b);
+  let s='';const xs=nice((x1-x0)/(W<500?3:7));
+  for(let i=0;i<=ny;i++){const v=y0+(y1-y0)*i/ny;s+=`<path d="M${l} ${Y(v)}H${W-r}" stroke="var(--line)"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end">${tick(v)}</text>`}
+  for(let v=Math.ceil(x0/xs)*xs;v<=x1+1e-9;v+=xs)s+=`<text x="${X(v)}" y="${H-b+17}" text-anchor="${X(v)>W-r-16?'end':'middle'}">${tick(v)}</text>`;
+  s+=`<text x="${W-r}" y="${H-3}" text-anchor="end">${xl}</text><text x="0" y="13">${yl}</text>`;
+  return {s,X,Y,W,H,l,r,t,b};
+}
+function draw(){
+  const S=$('spec'),V=$('wave');if(!res){S.innerHTML=V.innerHTML='';$('specread').textContent=$('waveinfo').textContent='';geo=null;return}
+  const r=res,snd=kind==='s',q=$('quantity').value,x1=r.high;
+  const val=k=>snd?dB(r.amp[k]):q==='acc'?r.amp[k]:r.amp[k]/(2*Math.PI*k*r.df)/Math.SQRT2*1e3;
+  const k0=Math.max(1,Math.ceil(r.low/r.df)),k1=Math.min(r.amp.length-1,Math.floor(x1/r.df));
+  let m=0;for(let k=k0;k<=k1;k++)m=Math.max(m,val(k));
+  const y0=snd?-120:0,y1=snd?0:nice(m*1.12||1);
+  const g=frame(S,snd?0:0,x1,y0,y1,'Hz',snd?'dB, relative':q==='acc'?'m/s² peak':'mm/s RMS',4);
+  const step=Math.max(1,Math.floor((k1-k0)/(g.W-g.l-g.r)));let d='';const pts=[];
+  for(let k=k0;k<=k1;k+=step){let b=k;for(let j=k;j<k+step&&j<=k1;j++)if(val(j)>val(b))b=j;const v=Math.max(y0,val(b));pts.push([b*r.df,v]);d+=(d?'L':'M')+g.X(b*r.df).toFixed(1)+' '+g.Y(v).toFixed(1)}
+  let s=g.s;const rpm=+$('rpm').value;
+  if(rpm>0&&g.X(rpm/60)-g.X(0)>26)for(const o of[1,2,3]){const f=o*rpm/60;if(f<x1)s+=`<path d="M${g.X(f)} ${g.t}V${g.H-g.b}" stroke="var(--mute)" stroke-dasharray="3 4"/><text x="${g.X(f)+4}" y="${g.H-g.b-6}">${o}×</text>`}
+  s+=`<path d="${d}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/>`;
+  const p=r.peaks[0];
+  if(p){const k=Math.round(p.f/r.df),x=g.X(p.f),y=g.Y(Math.max(y0,val(k))),end=x>g.W-90;s+=`<circle cx="${x}" cy="${y}" r="5" fill="var(--hot)" stroke="var(--bg)" stroke-width="2"/><text class="hl" x="${x+(end?-9:9)}" y="${Math.max(14,y-3)}" text-anchor="${end?'end':'start'}">${sig(p.f)} Hz</text>`}
+  S.innerHTML=s+'<path id="cur" stroke="var(--ink)"/>';geo={g,pts,x1,unit:snd?'dB':q==='acc'?'m/s²':'mm/s',snd};cursor();
+  const sec=snd?.04:Math.min(2,r.wave.length/r.fs),n=Math.max(2,Math.min(r.wave.length,Math.round(sec*r.fs))),w=r.wave.slice(-n);
+  let wm=0;for(const v of w)wm=Math.max(wm,Math.abs(v));wm=nice(wm||1e-3);
+  const u=snd?1e3:1,h=frame(V,0,n/r.fs*u,-wm,wm,snd?'ms':'seconds',snd?'Signal':'m/s²',2);
+  const every=Math.max(1,Math.floor(n/4000));let e='';for(let i=0;i<n;i+=every)e+=(e?'L':'M')+h.X(i/r.fs*u).toFixed(1)+' '+h.Y(w[i]).toFixed(1);
+  V.innerHTML=h.s+`<path d="${e}" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round"/>`;
+  $('waveinfo').textContent=`Last ${snd?fmt(n/r.fs*1e3,0)+' ms':sig(n/r.fs)+' seconds'}, steady gravity removed`.replace(snd?', steady gravity removed':'\0','');
+}
+function cursor(){
+  const c=$('cur');if(!geo||!c)return;
+  if(hover==null){c.setAttribute('d','');$('specread').textContent='Touch or point at the chart to read a value';return}
+  const f=(hover-geo.g.l)/(geo.g.W-geo.g.l-geo.g.r)*geo.x1;let b=geo.pts[0];for(const p of geo.pts)if(Math.abs(p[0]-f)<Math.abs(b[0]-f))b=p;
+  c.setAttribute('d',`M${geo.g.X(b[0])} ${geo.g.t}V${geo.g.H-geo.g.b}`);$('specread').textContent=`${sig(b[0])} Hz: ${geo.snd?fmt(b[1],0):sig(b[1])} ${geo.unit}`;
+}
+$('spec').addEventListener('pointermove',e=>{hover=e.clientX-$('spec').getBoundingClientRect().left;cursor()});
+$('spec').addEventListener('pointerdown',e=>{hover=e.clientX-$('spec').getBoundingClientRect().left;cursor()});
+$('spec').addEventListener('pointerleave',()=>{hover=null;cursor()});
+const ro=new ResizeObserver(draw);ro.observe($('spec'));
+
+/* ---- saved readings ---- */
+const when=t=>new Date(t).toLocaleString([],{dateStyle:'short',timeStyle:'short'});
+function rows(){
+  $('rows').innerHTML=log.map((e,i)=>`<tr><td>${esc(e.name)}</td><td>${esc(when(e.t))}</td>${[[e.hz,1],[e.hz&&e.hz*60,0],[e.vel,2],[e.acc,2],[e.db,0]].map(([v,d])=>`<td>${v==null?'–':fmt(+v,d)}</td>`).join('')}<td><button data-i="${i}" aria-label="Delete reading ${esc(e.name)}">Delete</button></td></tr>`).join('')||'<tr><td colspan="8">No readings saved yet.</td></tr>';
+  $('export').disabled=!log.length;
+}
+$('save').addEventListener('submit',e=>{
+  e.preventDefault();if(!res||src==='example'){$('saveinfo').textContent='There is no measurement to save yet.';return}
+  const s=kind==='s',r=res;log.unshift({name:$('name').value.trim()||'Unnamed point',t:Date.now(),kind:s?'sound':'vibration',hz:r.peaks[0]?.f??null,vel:s?null:r.vel,acc:s?null:r.acc,db:s?dB(r.acc*Math.SQRT2):null,axis:s?'':'XYZ'[axisNow],low:r.low,high:r.high});
+  $('saveinfo').textContent=store.set('log',log)?'Reading saved.':'Reading added, but this browser will not keep it after you close the page. Export it now.';rows();
+});
+$('rows').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Confirm';return}
+  log.splice(+b.dataset.i,1);store.set('log',log);rows();
+});
+$('export').addEventListener('click',async()=>{
+  const q=v=>'"'+String(v??'').replace(/^[=+\-@\t]/,"'$&").replace(/"/g,'""')+'"',n=v=>v==null?'':+(+v).toFixed(4);
+  const csv='\uFEFF'+['Point,Time,Type,Frequency Hz,Cycles per minute,Velocity mm/s RMS,Acceleration m/s2 RMS,Sound dB relative,Axis,From Hz,To Hz',...log.map(e=>[q(e.name),q(when(e.t)),e.kind,n(e.hz),n(e.hz&&e.hz*60),n(e.vel),n(e.acc),n(e.db),e.axis,n(e.low),n(e.high)].join(','))].join('\r\n');
+  try{
+    if(dl)await dl.save({filename:'vibration-readings.csv',data:csv});
+    else if(window.claude?.use){await navigator.clipboard.writeText(csv);$('saveinfo').textContent='Saving files is not available here, so the CSV was copied. Paste it into a spreadsheet.';return}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='vibration-readings.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)}
+    $('saveinfo').textContent='CSV exported.';
+  }catch(e){$('saveinfo').textContent=e?.code==='declined'?'Export cancelled.':'The CSV could not be saved here. Open this page in a browser and try again.'}
+});
+
+$('m-motion').onclick=motion;$('m-mic').onclick=mic;$('m-example').onclick=example;$('m-file').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)openFile(f)};
+$('stop').onclick=()=>{halt();say(res?'Stopped. The last result is held so you can save it.':'Stopped before there was enough data.')};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&live){halt();say('Stopped because the page went into the background.')}});
+rows();example();
+}
+</script>
+</body>
+</html>
