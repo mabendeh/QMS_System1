@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Body vibration check-in</title>
+<meta name="claude:search" content="A short guided check-in that measures pulse with a fingertip on the phone's camera, and breathing rate and hand steadiness with its motion sensor. It shows each rhythm as a frequency in Hz. The person also rates their energy and tension, and the page compares the result with their own earlier check-ins. Deep teal, calm, one step at a time. Also called a wellness check, breathing rate monitor or stress self-check.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Fraunces:opsz,wght@9..144,400&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0f3d3e;--deep:#0a2c2d;--ink:#f3faf7;--mute:#b4d1cb;--line:#2f6361;--hot:#ffb199}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(5vw,18px)}.in{max-width:820px;margin:auto}.deep{background:var(--deep)}
+h1,h2,.big{font-family:Fraunces,Georgia,serif;font-weight:400;line-height:1.1;margin:0 0 12px}
+h1{font-size:20px;color:var(--mute)}h2{font-size:clamp(30px,6vw,46px)}h3{font-size:18px;margin:0 0 6px}
+p{margin:0 0 14px;max-width:62ch}.mute{color:var(--mute);font-size:15px}
+button{font-family:inherit;font-size:17px;font-weight:600;min-height:48px;padding:12px 22px;border-radius:24px;border:1px solid var(--mute);background:none;color:var(--ink);cursor:pointer}
+.go{background:var(--hot);border-color:var(--hot);color:#3a140a}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.row{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+#stage{min-height:430px}svg{display:block;width:100%}
+#trace{height:150px;margin:16px 0 8px}
+progress{width:100%;height:10px;accent-color:var(--hot)}
+fieldset{border:0;padding:0;margin:0 0 22px}legend{font-weight:600;margin-bottom:8px;padding:0}
+.scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.scale label{position:relative}.scale input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.scale span{display:grid;place-items:center;min-height:52px;border:1px solid var(--line);border-radius:12px}
+.scale input:checked+span{background:var(--ink);color:var(--deep);font-weight:600}.scale input:focus-visible+span{outline:3px solid #fff;outline-offset:2px}
+.ends{display:flex;justify-content:space-between}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:22px;margin:24px 0}dt{color:var(--mute)}dd{margin:0}.big{font-size:38px;margin:0}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mute);font-weight:400;font-size:15px}
+td button{min-height:44px;padding:6px 14px;font-size:15px}
+ul{padding-left:20px;margin:0}li{margin-bottom:8px;max-width:64ch}
+</style>
+</head>
+<body>
+<main>
+<section class="band"><div class="in"><h1>Body vibration check-in</h1><div id="stage" aria-live="polite"></div></div></section>
+<section class="band deep"><div class="in"><h3>Your check-ins</h3>
+  <div class="scroll"><table><thead><tr><th>When</th><th>Body</th><th>Breaths/min</th><th>Heart/min</th><th>Hand, mm/s²</th><th>Energy</th><th>Tension</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  <p class="mute" style="margin-top:12px">Saved only in this browser on this device. After three check-ins, results are compared with your own usual.</p></div></section>
+<section class="band"><div class="in"><h3>What this can and can't tell you</h3><ul>
+  <li>It measures real rhythms: your pulse through your fingertip, your chest rising and falling, and the natural tremor in your hand. Hz means times per second, so 72 beats a minute is 1.2 Hz.</li>
+  <li>A faster or slower pulse is not a better or worse "vibration". It only shows how hard your body is working right now.</li>
+  <li>The camera picture is reduced to an average colour on your phone. No image is saved or sent.</li>
+  <li>It can't read emotions, thoughts, or an energy or spiritual frequency. How you feel comes only from your own answers.</li>
+  <li>Coffee, exercise, cold, illness and medicine all change these numbers.</li>
+  <li>The numbers are estimates, not a medical test. If you have chest pain, trouble breathing or feel faint, get emergency help and don't rely on this page.</li>
+</ul></div></section>
+</main>
+<script id="dsp">
+/* Signal maths only: no page access, so test.mjs can run it on its own. */
+const BODY={
+  fft(re,im,inv){
+    const n=re.length,g=inv?1:-1;
+    for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+    for(let len=2;len<=n;len<<=1){const h=len>>1;
+      for(let k=0;k<h;k++){const c=Math.cos(2*Math.PI*k/len),s=g*Math.sin(2*Math.PI*k/len);
+        for(let a=k;a<n;a+=len){const b=a+h,x=re[b]*c-im[b]*s,y=re[b]*s+im[b]*c;re[b]=re[a]-x;im[b]=im[a]-y;re[a]+=x;im[a]+=y}}}
+    if(inv)for(let i=0;i<n;i++){re[i]/=n;im[i]/=n}
+  },
+  /* uneven sensor times -> even grid, 8-point Lagrange */
+  even(t,cols){
+    const n=t.length,fs=(n-1)/(t[n-1]-t[0]),out=cols.map(()=>new Float64Array(n)),L=new Float64Array(8);
+    for(let i=0,j=0;i<n;i++){
+      const x=t[0]+i/fs;while(j<n-2&&t[j+1]<x)j++;const s=Math.max(0,Math.min(n-8,j-3));
+      for(let a=0;a<8;a++){L[a]=1;for(let b=0;b<8;b++)if(b!==a)L[a]*=(x-t[s+b])/(t[s+a]-t[s+b])}
+      cols.forEach((c,q)=>{let v=0;for(let a=0;a<8;a++)v+=L[a]*c[s+a];out[q][i]=v});
+    }
+    return {fs,cols:out};
+  },
+  band(x,fs,lo,hi){
+    const N=x.length;let n=1;while(n<N*1.5)n<<=1;
+    const m=(N-1)/2;let mean=0,sxy=0,sxx=0;for(const v of x)mean+=v/N;
+    for(let i=0;i<N;i++){sxy+=(i-m)*(x[i]-mean);sxx+=(i-m)**2}
+    const re=new Float64Array(n),im=new Float64Array(n);for(let i=0;i<N;i++)re[i]=x[i]-mean-sxy/sxx*(i-m);
+    BODY.fft(re,im);
+    for(let k=0;k<n;k++){const f=Math.min(k,n-k)*fs/n;if(f<lo||f>hi)re[k]=im[k]=0}
+    BODY.fft(re,im,true);return re.slice(0,N);
+  },
+  /* repeat period by autocorrelation: q is 1 for a perfect repeat, near 0 for noise */
+  period(x,fs,min,max){
+    const N=x.length,a=Math.max(2,Math.floor(min*fs)),b=Math.min(N>>1,Math.ceil(max*fs)),r=new Float64Array(b+2);let mean=0;
+    for(const v of x)mean+=v/N;
+    for(let l=a-1;l<=b+1;l++){let s=0,p=0,q=0;for(let i=0;i<N-l;i++){const u=x[i]-mean,v=x[i+l]-mean;s+=u*v;p+=u*u;q+=v*v}r[l]=s/(Math.sqrt(p*q)||1)}
+    const c=[];for(let l=a;l<=b;l++)if(r[l]>=r[l-1]&&r[l]>r[l+1])c.push(l);
+    if(!c.length)return {q:0};
+    const top=Math.max(...c.map(l=>r[l])),l=c.find(l=>r[l]>=top*.85),d=r[l-1]-2*r[l]+r[l+1];
+    return {T:(l+(d<0?.5*(r[l-1]-r[l+1])/d:0))/fs,q:r[l]};
+  },
+  chest(t,cols){
+    const s=BODY.even(t,cols),fs=s.fs;let breath={q:0},heart={q:0};
+    for(const c of s.cols){
+      const b=BODY.band(c,fs,.08,.7);let e=0;for(const v of b)e+=v*v/b.length;
+      const p=BODY.period(b,fs,2,10);if(Math.sqrt(e)>.004&&p.q>breath.q)breath=p;
+      const h=BODY.band(c,fs,5,Math.min(25,fs*.45)).map(Math.abs),med=[...h].sort((a,b)=>a-b)[h.length>>1];
+      const env=BODY.band(h.map(v=>Math.min(v,med*8)),fs,.6,6),k=BODY.period(env,fs,60/150,60/40);
+      let mean=0,dev=0;for(let i=0;i<h.length;i++){mean+=h[i]/h.length;dev+=env[i]**2/h.length}
+      // heartbeats come in bursts; a steady hum (fan, bed, tremor) does not
+      if(Math.sqrt(dev)>mean*.2&&k.q>heart.q)heart=k;
+    }
+    return {breath:breath.q>.45?60/breath.T:null,heart:heart.q>.33?60/heart.T:null,bq:breath.q,hq:heart.q};
+  },
+  /* fingertip on camera: average frame colours over time */
+  pulse(t,cols){
+    const s=BODY.even(t,cols);let best={q:0};
+    for(const c of s.cols){const k=BODY.period(BODY.band(c,s.fs,.65,3.5),s.fs,60/180,60/40);if(k.q>best.q)best=k}
+    return {rate:best.q>.5?60/best.T:null,q:best.q};
+  },
+  covered:(r,g,b)=>r>25&&r>g*1.4&&r>b*1.4,
+  hand(t,cols){
+    const s=BODY.even(t,cols);let e=0;for(const c of s.cols){const b=BODY.band(c,s.fs,4,15);for(const v of b)e+=v*v/b.length}
+    return Math.sqrt(e)*1e3;
+  },
+  /* Each signal votes +1 (more activated), -1 (calmer) or 0. Own median once there are 3 readings. */
+  judge(now,past){
+    const med=k=>{const v=past.map(p=>p[k]).filter(v=>v!=null).sort((a,b)=>a-b),n=v.length;return n<3?null:n%2?v[n>>1]:(v[n/2-1]+v[n/2])/2};
+    const one=(k,up,dn,lo,hi)=>{const v=now[k],u=med(k);if(v==null)return {k,vote:null,usual:u};
+      const vote=u!=null?(v>u*up?1:v<u*dn?-1:0):hi==null?null:v>hi?1:v<lo?-1:0;return {k,vote,usual:u}};
+    const parts=[one('heart',1.1,.9,60,100),one('breath',1.15,.85,12,20),one('hand',1.5,.67)],v=parts.filter(p=>p.vote!=null),sum=v.reduce((s,p)=>s+p.vote,0);
+    return {parts,state:!v.length?'unknown':sum>0?'activated':sum<0?'settled':'steady'};
+  }
+};
+</script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let log=[];try{log=JSON.parse(localStorage.getItem('bodycheck.log'))||[]}catch{}
+const keep=()=>{try{localStorage.setItem('bodycheck.log',JSON.stringify(log));return true}catch{return false}};
+let perms=null,pstate={},stopSensor=null,audio=null,now={},run=0;
+if(window.claude?.use)Promise.resolve(window.claude.use('permissions')).then(async p=>{perms=p;for(const n of['motion','camera'])try{pstate[n]=await p?.state?.(n)}catch{}}).catch(()=>{});
+const NAME={activated:'Activated',settled:'Settled',steady:'Steady',unknown:'Unclear'};
+const stage=(h,on={})=>{$('stage').innerHTML=h;for(const k in on)$(k).onclick=on[k]};
+const beep=()=>{navigator.vibrate?.(300);try{const o=audio.createOscillator(),g=audio.createGain();g.gain.value=.15;o.frequency.value=660;o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.4)}catch{}};
+const body=`<svg viewBox="0 0 640 190" role="img" aria-label="A person lying down with a phone resting on the chest"><path d="M0 170H640" stroke="#2f6361" stroke-width="3"/><rect x="60" y="138" width="110" height="30" rx="14" fill="#2f6361"/><circle cx="125" cy="108" r="34" fill="#ffb199"/><path d="M160 168c-6-40 20-66 66-68 60-3 90 14 150 24 70 10 130 14 190 20 14 2 16 24 0 24Z" fill="#7fc4b8"/><g transform="rotate(4 250 90)"><rect x="205" y="84" width="92" height="14" rx="5" fill="#f3faf7"/><rect x="211" y="84" width="80" height="4" rx="2" fill="#0a2c2d"/></g><g fill="none" stroke="#ffb199" stroke-width="4" stroke-linecap="round"><path d="M225 66q26-16 52 0"/><path d="M212 48q39-26 78 0" opacity=".7"/><path d="M199 30q52-36 104 0" opacity=".4"/></g></svg>`;
+
+function home(msg){
+  run++;stopSensor?.();now={};
+  stage(`${body}<h2 style="margin-top:20px">How is your body right now?</h2><p>${msg?esc(msg):'Measure your pulse with a fingertip on the camera, then your breathing and hand steadiness if you like. Two quick questions finish it. Allow about three minutes.'}</p><div class="row"><button class="go" id="start">Measure my pulse</button><button id="ask">Skip to the questions</button></div>`,{start:begin,ask:questions});
+}
+async function begin(){
+  try{audio??=new(window.AudioContext||window.webkitAudioContext)();audio.resume()}catch{}
+  const want=['camera','motion'].filter(n=>pstate[n]!=='granted'&&pstate[n]!=='unavailable');
+  if(perms?.request&&want.length)try{await perms.request(want);want.forEach(n=>pstate[n]='granted')}catch{}
+  pulseIntro();
+}
+const finger=`<svg viewBox="0 0 640 190" role="img" aria-label="A fingertip covering the camera on the back of a phone"><rect x="190" y="14" width="300" height="230" rx="30" fill="#f3faf7"/><rect x="210" y="34" width="106" height="106" rx="26" fill="#b4d1cb"/><circle cx="244" cy="68" r="19" fill="#0a2c2d"/><circle cx="286" cy="110" r="19" fill="#0a2c2d"/><circle cx="288" cy="66" r="9" fill="#fff3c4"/><path d="M0 116C70 96 130 62 214 42c40-10 72 6 74 30 2 22-20 34-48 42C160 138 80 176 0 196Z" fill="#ffb199"/><path d="M236 46c26-6 44 6 45 22 1 13-10 20-26 24-14-10-22-28-19-46Z" fill="#ffd9cb"/></svg>`;
+function pulseIntro(msg){
+  run++;stage(`${finger}<h2 style="margin-top:20px">Cover the camera with a fingertip</h2><p>${esc(msg||'Sit still for a minute first. Rest a fingertip lightly over the main back camera and its light, so the whole lens is covered. The light may feel warm. Hold for 25 seconds.')}</p><div class="row"><button class="go" id="b">Begin</button><button id="k">Skip this one</button></div>`,{b:pulse,k:chestIntro});
+}
+async function pulse(){
+  const my=++run,LEN=25;stage(`<h2>Your pulse</h2><p id="tip">Waiting for the camera…</p><svg id="trace" role="img" aria-label="Live pulse"></svg><progress id="pg" max="1" value="0" aria-label="Progress"></progress><p class="mute" id="left"></p><div class="row"><button id="x">Cancel</button></div>`,{x:()=>home()});
+  let st;
+  try{st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:320},height:{ideal:240},frameRate:{ideal:30}}})}
+  catch(e){if(my===run)pulseIntro(e?.name==='NotFoundError'?'No camera was found on this device. You can skip this one.':'The camera is not available. Allow camera access and tap Begin again, or open this page in Safari or Chrome rather than inside the Claude app. You can also skip this one.');return}
+  if(my!==run){st.getTracks().forEach(t=>t.stop());return}
+  const track=st.getVideoTracks()[0],v=document.createElement('video'),cv=document.createElement('canvas'),g=cv.getContext('2d',{willReadFrequently:true});
+  v.muted=true;v.playsInline=true;v.srcObject=st;cv.width=cv.height=24;
+  let T=[],C=[[],[]],drawn=0,miss=0,alive=true,lock;const t00=performance.now();
+  const end=()=>{alive=false;document.removeEventListener('visibilitychange',hid);clearInterval(dog);st.getTracks().forEach(t=>t.stop());lock?.release().catch(()=>{});stopSensor=null};
+  const hid=()=>{if(document.hidden){end();pulseIntro('The measurement stopped because the page went into the background. Tap Begin to start again.')}};
+  let seen=t00;const dog=setInterval(()=>{if(performance.now()-seen>4000){end();pulseIntro('The camera stopped sending pictures. Tap Begin to try again, or skip this one.')}},1000);
+  document.addEventListener('visibilitychange',hid);stopSensor=end;
+  const next=()=>v.requestVideoFrameCallback?v.requestVideoFrameCallback(frame):requestAnimationFrame(frame);
+  const frame=ms=>{
+    if(!alive||my!==run)return;const t=ms/1e3;seen=performance.now();
+    g.drawImage(v,0,0,24,24);const d=g.getImageData(0,0,24,24).data;let R=0,G=0,B=0;for(let i=0;i<d.length;i+=4){R+=d[i];G+=d[i+1];B+=d[i+2]}R/=576;G/=576;B/=576;
+    const last=T[T.length-1];
+    if(!BODY.covered(R,G,B)||(last!=null&&t-last>.5)){if(++miss>8||(last!=null&&t-last>.5)){T=[];C=[[],[]];drawn=0;$('pg').value=0;$('left').textContent='';$('tip').textContent='Cover the whole camera lens with your fingertip. In a dim room, point it toward a lamp.'}}
+    else if(last==null||t>last){
+      miss=0;if(!T.length)$('tip').textContent='Finger found. Keep still and press lightly.';T.push(t);C[0].push(R);C[1].push(G);const s=t-T[0];
+      if(s-drawn>.15){drawn=s;$('pg').value=s/LEN;$('left').textContent=`${Math.max(0,Math.ceil(LEN-s))} seconds left`;if(s>2)wave(T,C)}
+      if(s>=LEN){end();beep();
+        // the first 2 seconds hold the camera's exposure settling
+        const k=T.findIndex(x=>x>=T[0]+2),r=T.length<LEN*12?{rate:null}:BODY.pulse(T.slice(k),C.map(c=>c.slice(k)));
+        if(!r.rate)return pulseIntro('No clear pulse came through. Press more lightly, warm your hands, and keep the finger and phone still. Then tap Begin again.');
+        now.pulse=r.rate;return chestIntro()}
+    }
+    next();
+  };
+  try{await v.play()}catch{}
+  if(!alive||my!==run)return;
+  track.applyConstraints({advanced:[{torch:true}]}).catch(()=>{});
+  navigator.wakeLock?.request('screen').then(l=>{lock=l;if(!alive)l.release()}).catch(()=>{});
+  next();
+}
+function wave(T,C){
+  const s=$('trace'),W=s.clientWidth,n=Math.min(T.length,150),a=T.length-n,fs=(n-1)/(T[T.length-1]-T[a]),v=BODY.band(C[0].slice(a),fs,.65,3.5),m=Math.max(1e-6,...Array.from(v,Math.abs));
+  let d='';for(let i=0;i<n;i++)d+=(d?'L':'M')+(i/149*W).toFixed(1)+' '+(75-v[i]/m*62).toFixed(1);
+  s.innerHTML=`<path d="${d}" fill="none" stroke="var(--hot)" stroke-width="2" stroke-linejoin="round"/>`;
+}
+async function motionOK(){
+  const no='No motion sensor data is available here. Open this page in Safari or Chrome on your phone, not inside the Claude app, or skip this one.';
+  if(!('DeviceMotionEvent' in window)||pstate.motion==='unavailable')return no;
+  try{if(DeviceMotionEvent.requestPermission&&await DeviceMotionEvent.requestPermission()!=='granted')return 'Motion access was not allowed. Reload the page and allow it, or skip this one.'}
+  catch{return 'Motion access did not start. Tap Begin again. If it still fails, open this page in Safari or Chrome on your phone, or skip this one.'}
+}
+function chestIntro(msg){run++;const got=now.pulse?`<p>Pulse: <b>${Math.round(now.pulse)} beats a minute, or ${(now.pulse/60).toFixed(2)} Hz</b>.</p>`:'';stage(`${got}${body}<h2 style="margin-top:20px">Rest the phone on your chest</h2><p>${esc(typeof msg==='string'?msg:'Lie on your back with the phone flat on your breastbone, screen up. Tap Begin, let go, and breathe normally without talking. It beeps after about a minute.')}</p><div class="row"><button class="go" id="b">Begin</button><button id="k">Skip this one</button></div>`,{b:async()=>{const m=await motionOK();if(m)return chestIntro(m);record('Breathing and heartbeat','Lie still and breathe normally.',6,50,(t,c)=>{const r=BODY.chest(t,c);now.breath=r.breath;now.chest=r.heart;handIntro()},chestIntro)},k:()=>handIntro()})}
+function handIntro(msg){
+  run++;
+  const got=now.breath===undefined?'':`<p>${now.breath?`Breathing: <b>${Math.round(now.breath)} a minute</b>.`:'No clear breathing came through that time.'}${now.breath?'':' You can <button id="again" style="min-height:44px;padding:6px 16px">Repeat it</button> with the phone flat on bare breastbone or thin clothing.'}</p>`;
+  stage(`${got}<h2>Now hold the phone out</h2><p>${esc(typeof msg==='string'?msg:'Sit up. Hold the phone in one hand with your arm stretched forward, not resting on anything. Use the same hand every time.')}</p><div class="row"><button class="go" id="b">Begin</button><button id="k">Skip this one</button></div>`,{b:async()=>{const m=await motionOK();if(m)return handIntro(m);record('Hand steadiness','Hold it out and keep it as still as is comfortable.',3,15,(t,c)=>{now.hand=BODY.hand(t,c);questions()},handIntro)},k:questions});
+  if($('again'))$('again').onclick=()=>chestIntro();
+}
+/* Time is counted on the sensor's own clock, so dropped data never counts. */
+function record(title,tip,settle,len,done,back){
+  const my=++run;stage(`<h2>${title}</h2><p id="tip">Get into position…</p><svg id="trace" role="img" aria-label="Live movement"></svg><progress id="pg" max="1" value="0" aria-label="Progress"></progress><p class="mute" id="left"></p><div class="row"><button id="x">Cancel</button></div>`,{x:()=>home()});
+  let t0=null,T=[],C=[[],[],[]],seen=false,drawn=0,lock;
+  const end=()=>{removeEventListener('devicemotion',on);document.removeEventListener('visibilitychange',hid);clearTimeout(quiet);lock?.release().catch(()=>{});stopSensor=null};
+  const on=e=>{
+    const g=e.accelerationIncludingGravity?.x!=null?e.accelerationIncludingGravity:e.acceleration;if(g?.x==null||my!==run)return;
+    const t=e.timeStamp/1e3,last=T[T.length-1];seen=true;t0??=t;
+    if(t-t0<settle){$('left').textContent=`Starting in ${Math.ceil(settle-t+t0)}`;return}
+    if(last!=null&&t<=last)return;
+    if(last!=null&&t-last>.5){t0=t-settle;T=[];C=[[],[],[]];$('tip').textContent='The sensor paused, so this started again. '+tip}
+    else if(!T.length)$('tip').textContent=tip;
+    T.push(t);[g.x,g.y,g.z].forEach((v,i)=>C[i].push(v));
+    const s=t-T[0];if(s-drawn>.15||s<drawn){drawn=s;$('pg').value=s/len;$('left').textContent=`${Math.max(0,Math.ceil(len-s))} seconds left`;trace(T,C)}
+    if(s>=len){end();beep();if(T.length<len*20)return back('The sensor sent too little data for a reading. Close other apps and try again.');done(T,C)}
+  };
+  const hid=()=>{if(document.hidden){end();back('The measurement stopped because the page went into the background. Keep the screen on and tap Begin again.')}};
+  const quiet=setTimeout(()=>{if(!seen&&my===run){end();back('No motion sensor data arrived. Open this page in Safari or Chrome on your phone, not inside the Claude app, or skip this one.')}},2500);
+  addEventListener('devicemotion',on);document.addEventListener('visibilitychange',hid);stopSensor=end;
+  navigator.wakeLock?.request('screen').then(l=>{lock=l;if(my!==run)l.release()}).catch(()=>{});
+}
+function trace(T,C){
+  const s=$('trace'),W=s.clientWidth,H=150,n=Math.min(T.length,720),a=T.length-n,c=C.map(v=>v.slice(a)),sp=c.map(v=>Math.max(...v)-Math.min(...v)),v=c[sp.indexOf(Math.max(...sp))],lo=Math.min(...v),r=Math.max(.05,Math.max(...v)-lo),mid=lo+(Math.max(...v)-lo)/2;
+  let d='';for(let i=0;i<n;i+=2)d+=(d?'L':'M')+(i/720*W).toFixed(1)+' '+(H/2-(v[i]-mid)/r*(H-16)).toFixed(1);
+  s.innerHTML=`<path d="${d}" fill="none" stroke="var(--hot)" stroke-width="2" stroke-linejoin="round"/>`;
+}
+const scale=(n,q,a,b)=>`<fieldset><legend>${q}</legend><div class="scale">${[1,2,3,4,5].map(i=>`<label><input type="radio" name="${n}" id="${n}${i}" value="${i}"><span>${i}</span></label>`).join('')}</div><div class="ends mute"><span>${a}</span><span>${b}</span></div></fieldset>`;
+function questions(){
+  stage(`<h2>How do you feel?</h2><form id="f">${scale('energy','Energy right now','Drained','Full of energy')}${scale('tension','Tension right now','Relaxed','Very tense')}<p class="mute" id="need"></p><div class="row"><button class="go">See my result</button></div></form>`);
+  $('f').onsubmit=e=>{e.preventDefault();const d=new FormData($('f'));if(!d.get('energy')||!d.get('tension')){$('need').textContent='Choose a number for both questions.';return}now.energy=+d.get('energy');now.tension=+d.get('tension');result()};
+}
+function result(){
+  now.heart=now.pulse??now.chest??null;
+  const j=BODY.judge(now,log),st=j.state,hi=now.energy>=3,te=now.tension>=4;
+  const say={activated:'Your body looks more activated than at rest',settled:'Your body looks settled',steady:'Your body looks steady',unknown:'Here is how you say you feel'}[st];
+  const feel=te?(hi?'You said you feel tense with energy to spare: wound up.':'You said you feel tense and low on energy: worn down.'):(now.energy>=4?'You said you feel relaxed and full of energy.':hi?'You said you feel fairly relaxed, with middling energy.':'You said you feel relaxed but low on energy: ready for rest.');
+  const fit=st==='unknown'?'There is no body reading to compare with it this time.':te&&st!=='activated'?'Your breathing, heartbeat and hand don\'t show that tension. That is common, and your own sense of it still counts.':!te&&st==='activated'?'Your body is running higher than you feel. Recent movement, caffeine, warmth or a busy day can do that.':'Your body and your own sense of it agree.';
+  const tip=te||st==='activated'?'Try two minutes of slow breathing, in for 4 seconds and out for 6, then check in again to see whether anything changed.':!hi?'A break, some water or an earlier night may help more than pushing on.':'Nothing here suggests you need to change anything. A check-in on a calm day helps set your usual.';
+  const lab={breath:['Breathing','a minute'],heart:[now.pulse?'Pulse':'Heartbeat, rough estimate','a minute'],hand:['Hand tremor','mm/s²']},word={1:'higher',0:'about the same',[-1]:'lower'};
+  const cards=j.parts.map(p=>{const v=now[p.k],[n,u]=lab[p.k];return `<div><dt>${n}</dt><dd><div class="big">${v==null?'–':Math.round(v)}</div>${v==null?'Not measured clearly':`${u}${p.k==='hand'?'':`, or ${(v/60).toFixed(2)} Hz`}<br><span class="mute">${p.usual!=null?`${word[p.vote]}${p.vote?' than':' as'} your usual ${Math.round(p.usual)}`:p.k==='breath'?'Typical adult at rest: 12 to 20':p.k==='heart'?'Typical adult at rest: 60 to 100':'No usual yet to compare with'}</span>`}</dd></div>`}).join('');
+  log.unshift({t:Date.now(),state:st,breath:now.breath??null,heart:now.heart??null,hand:now.hand??null,energy:now.energy,tension:now.tension});const ok=keep();rows();
+  stage(`<h2>${say}</h2><p>${feel} ${fit}</p><dl>${cards}</dl><p>${tip}</p>${ok?'':'<p class="mute">This browser will not keep the check-in after you close the page.</p>'}<div class="row"><button class="go" id="n">New check-in</button></div>`,{n:()=>home()});
+}
+function rows(){
+  const f=v=>v==null?'–':Math.round(v);
+  $('rows').innerHTML=log.map((e,i)=>`<tr><td>${esc(new Date(e.t).toLocaleString([],{dateStyle:'short',timeStyle:'short'}))}</td><td>${NAME[e.state]||'–'}</td><td>${f(e.breath)}</td><td>${f(e.heart)}</td><td>${f(e.hand)}</td><td>${f(e.energy)}</td><td>${f(e.tension)}</td><td><button data-i="${i}">Delete</button></td></tr>`).join('')||'<tr><td colspan="8">No check-ins yet.</td></tr>';
+}
+$('rows').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Confirm';return}log.splice(+b.dataset.i,1);keep();rows()};
+rows();home();
+}
+</script>
+</body>
+</html>
