@@ -8,7 +8,7 @@ import type { City } from "./city";
 import { CityView } from "./CityView";
 import { useGame } from "./context";
 import { store } from "./store";
-import { Button, ClaimCard } from "./ui";
+import { Button, ClaimCard, typed } from "./ui";
 
 export function Shell({ children }: { children: ReactNode }) {
   const { t, ui, platform, live, locale, sound, setSound, voice, setVoice } = useGame();
@@ -99,7 +99,7 @@ export function EvidencePage() {
       <div className="filters">
         <button type="button" aria-pressed={!cat} onClick={() => setCat(null)}>{t(ui.evidence.all)}</button>
         {(Object.keys(categories) as Category[]).map((c) => <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(c)}><b>{c}</b> {t(categories[c].name)}</button>)}
-        <input id="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label={t(ui.evidence.search)} placeholder={t(ui.evidence.search)} dir="auto" />
+        <input id="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label={t(ui.evidence.search)} placeholder={t(ui.evidence.search)} dir={typed(q)} />
       </div>
       <p className="soft">{cat ? t(categories[cat].meaning) : t(ui.evidence.fulltext)}</p>
       <div className="claims">{list.map((c) => <ClaimCard key={c.id} claim={c} context />)}</div>
@@ -155,7 +155,7 @@ export function JournalPage() {
       {exp ? (
         <section>
           <h2>{t(ui.journal.experiment)}</h2>
-          <p className="pledge" dir="auto">{t(w1.vow.ifLabel)} {exp.cue}{locale === "ar" ? "، " : ", "}{t(w1.vow.thenLabel)} {exp.act}.</p>
+          <p className="pledge" dir="auto">{t(w1.vow.ifLabel)} {exp.cue}{locale === "ar" ? "، " : ", "}{t(w1.vow.thenLabel)} {/[.?!؟…]$/.test(exp.act) ? exp.act : `${exp.act}.`}</p>
           {exp.predict ? <p><span className="soft">{t(ui.journal.prediction)}:</span> <span dir="auto">{exp.predict}</span></p> : null}
           <ol className="days">
             {Array.from({ length: 7 }, (_, i) => {
@@ -174,7 +174,7 @@ export function JournalPage() {
                         <button type="button" aria-pressed={d?.noticed === true} onClick={() => set({ noticed: true })}>{t(ui.journal.noticed)}</button>
                         <button type="button" aria-pressed={d?.noticed === false} onClick={() => set({ noticed: false })}>{t(ui.journal.missed)}</button>
                       </div>
-                      {d ? <input id={`day-${i}`} value={d.note} maxLength={300} dir="auto" aria-label={t(ui.journal.dayNote)} placeholder={t(ui.journal.dayNote)} onChange={(e) => set({ note: e.target.value })} /> : null}
+                      {d ? <input id={`day-${i}`} value={d.note} maxLength={300} dir={typed(d.note)} aria-label={t(ui.journal.dayNote)} placeholder={t(ui.journal.dayNote)} onChange={(e) => set({ note: e.target.value })} /> : null}
                     </>
                   ) : null}
                 </li>

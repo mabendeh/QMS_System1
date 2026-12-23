@@ -114,6 +114,7 @@ button:disabled { cursor: default; }
 .placelist { display: none; }
 
 /* World: the text side of the frame */
+@media (min-width: 860px) { .panel { mask-image: linear-gradient(transparent 2.8rem, #000 5rem); } }
 .panel { position: fixed; z-index: 4; inset-block: 0; inset-inline-end: 0; inline-size: min(52vw, 46rem); overflow-y: auto; overscroll-behavior: contain; background: linear-gradient(to var(--from, left), rgb(9 17 21 / 0.96) 55%, rgb(9 17 21 / 0.72) 82%, transparent); animation: fade 0.8s both; scrollbar-width: thin; scrollbar-color: #3b525c transparent; }
 [dir="rtl"] .panel { --from: right; }
 .sheet { min-block-size: 100%; display: flex; flex-direction: column; justify-content: center; padding: 5.5rem clamp(1.5rem, 4vw, 4rem) 3rem clamp(4rem, 9vw, 9rem); }
@@ -132,7 +133,7 @@ button:disabled { cursor: default; }
 .choices { display: grid; gap: 0.5rem; margin-block-start: 1rem; }
 .choices.inline { display: flex; flex-wrap: wrap; margin-block-start: 0.6rem; }
 .choices button { min-block-size: 2.75rem; padding: 0.6rem 1.1rem; border-radius: 0.65rem; background: rgb(150 185 198 / 0.11); transition: background 0.2s; line-height: 1.4; }
-.choices button:hover:not(:disabled) { background: rgb(150 185 198 / 0.22); }
+.choices button:hover:not(:disabled, [aria-pressed="true"]) { background: rgb(150 185 198 / 0.22); }
 .choices button[aria-pressed="true"] { background: var(--rose); color: #25120c; }
 .choices button.right { background: #2d5a52; color: var(--ink); }
 .choices button.off { background: #5b3430; color: var(--ink); }
@@ -318,3 +319,46 @@ summary:hover { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Without 3D there is nothing to pin the markers to: the same places come as a list. */
+.world:has(.city.flat) .markers { display: none; }
+.world:has(.city.flat) .placelist { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.45rem; }
+.world:has(.city.flat) .placelist button { min-block-size: 2.75rem; padding: 0.4rem 1rem; border-radius: 99px; background: rgb(11 20 24 / 0.7); box-shadow: inset 0 0 0 1px rgb(255 181 152 / 0.75); }
+.world:has(.city.flat) .placelist button.done { box-shadow: inset 0 0 0 1px var(--line); color: var(--mist); }
+.world:has(.city.flat) .placelist button:disabled { box-shadow: none; color: #7d929b; }
+.world:has(.city.flat) .lookers { display: none; }
+
+/* Behind the city */
+.filters a { min-block-size: 2.75rem; padding: 0.55rem 1rem; border-radius: 99px; background: rgb(150 185 198 / 0.11); text-decoration: none; }
+.filters a[aria-current] { background: #dbe5e8; color: var(--night); }
+.admin { max-inline-size: 60rem; }
+.admin .lead { max-inline-size: 60ch; }
+.admin details { border-block-start: 1px solid var(--line); padding-block: 0.4rem; }
+.admin details[open] { padding-block-end: 1.8rem; }
+.admin summary { padding-block: 0.7rem; color: var(--ink); font-size: 1.0625rem; }
+.admin summary small { color: var(--mist); font-size: 0.875rem; margin-inline-start: 0.5rem; }
+.admin .st-changes, .admin .st-waiting { color: var(--rose); }
+.admin .new summary { color: var(--rose); }
+.admin details form { display: grid; gap: 1.1rem; margin-block: 1rem; justify-items: start; }
+.admin details form > :is(label:not(.tick), fieldset) { inline-size: 100%; }
+.admin label:not(.tick) { display: grid; gap: 0.35rem; color: var(--mist); font-size: 0.9375rem; }
+.admin :is(input:not([type="checkbox"]), textarea, select) { color: var(--ink); inline-size: 100%; }
+.admin select { min-block-size: 2.9rem; padding: 0.5rem 0.8rem; border-radius: 0.65rem; border: 1px solid var(--line); background: #0f1d23; }
+.admin select option { background: #0f1d23; padding: 0.3rem; }
+.both { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 0.4rem 1rem; }
+.both legend { margin-block-end: 0.3rem; overflow-wrap: anywhere; }
+.tick { display: flex; gap: 0.6rem; align-items: center; }
+.tick input { inline-size: 1.25rem; block-size: 1.25rem; accent-color: var(--rose); }
+.textline { border-block-start: 1px solid var(--line); padding-block: 1.2rem; }
+.textline .row { margin-block-start: 0.7rem; align-items: center; }
+.textline small { color: var(--rose); }
+.textline legend { color: var(--mist); font-size: 0.875rem; }
+.find { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-block-end: 1rem; }
+.find input[type="search"] { flex: 1 1 14rem; inline-size: auto !important; }
+.admin .err { color: #ffb3a3; }
+.counts { display: flex; flex-wrap: wrap; gap: 1rem 4rem; margin-block-end: 2.5rem; }
+.counts dt { color: var(--mist); }
+.counts dd { font: 300 3.2rem/1 var(--display); }
+.people li { border-block-start: 1px solid var(--line); padding-block: 1rem; display: grid; gap: 0.6rem 1.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); align-items: end; overflow-wrap: anywhere; }
+.people form { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
+.people form p { inline-size: 100%; }

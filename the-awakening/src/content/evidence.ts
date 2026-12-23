@@ -1,7 +1,7 @@
 import type { L } from "@/lib/l10n";
 
 /**
- * The research record. Rules, enforced by tests/unit/evidence.test.ts:
+ * The research record. Rules, enforced by tests/unit/content.test.ts:
  *  - every claim cites at least one source and states its limitations;
  *  - every source says HOW it was checked, and nothing stronger than what was actually checked;
  *  - categories A and B need an empirical source; C and D may not be worded as proven.
@@ -101,7 +101,7 @@ export const claims: Claim[] = [
     statement: { en: "What is already ticked tends to stay ticked.", ar: "ما كان محدّدًا سلفًا يميل إلى أن يبقى كما هو." },
     summary: {
       en: "A meta-analysis pooled 58 studies with 73,675 participants. People chose an option noticeably more often when it was the default (d = 0.68, 95% interval 0.53 to 0.83).",
-      ar: "جمع تحليلٌ تلويّ ٥٨ دراسة شملت ٧٣٬٦٧٥ مشاركًا، فوجد أنّ الناس يختارون الخيار أكثر بوضوح حين يكون هو الافتراضيّ (d = 0.68، ومجال الثقة ٩٥٪ بين 0.53 و0.83).",
+      ar: "جمع تحليلٌ تلويّ ٥٨ دراسة شملت ٧٣٬٦٧٥ مشاركًا، فوجد أنّ الناس يختارون الخيار أكثر بوضوح حين يكون هو الافتراضيّ (حجم الأثر ٠٫٦٨، ومجال الثقة ٩٥٪ بين ٠٫٥٣ و٠٫٨٣).",
     },
     limits: {
       en: "Results varied widely from study to study, and several found no significant effect. Defaults were weaker in environmental choices and stronger in consumer ones.",
@@ -283,7 +283,7 @@ export const claims: Claim[] = [
     statement: { en: "Deciding when and where makes a goal likelier to happen.", ar: "تحديد متى وأين يجعل تحقّق الهدف أرجح." },
     summary: {
       en: "“If this happens, then I will do that.” Across 94 independent tests, plans of this form improved goal attainment with a medium-to-large effect (d = 0.65).",
-      ar: "«إذا حدث كذا فسأفعل كذا». في ٩٤ اختبارًا مستقلًّا حسّنت الخطط بهذه الصيغة بلوغ الأهداف بأثر بين المتوسّط والكبير (d = 0.65).",
+      ar: "«إذا حدث كذا فسأفعل كذا». في ٩٤ اختبارًا مستقلًّا حسّنت الخطط بهذه الصيغة بلوغ الأهداف بأثر بين المتوسّط والكبير (حجم الأثر ٠٫٦٥).",
     },
     limits: {
       en: "This is a 2006 figure, and older literatures tend to overestimate. A plan helps with something you already want. It does not create the wanting.",

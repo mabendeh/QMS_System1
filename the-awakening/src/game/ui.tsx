@@ -24,6 +24,9 @@ export function Button({ children, onClick, kind = "main", disabled, id }: { chi
   return <button type="button" id={id} className={`btn ${kind}`} onClick={onClick} disabled={disabled}>{children}</button>;
 }
 
+/** Written text finds its own direction; an empty field follows the page, so its hint reads correctly. */
+export const typed = (v: string) => (v ? "auto" : undefined);
+
 /** Large single-choice list. */
 export function Choices<T extends string>({ label, options, value, onPick, inline }: { label: string; options: { id: T; text: string }[]; value?: T; onPick: (id: T) => void; inline?: boolean }) {
   return (
@@ -57,7 +60,7 @@ export function Moment({ stage, onDone }: { stage: StageId; onDone: () => void }
     <section className="moment" key={i}>
       <p className="soft">{t(ui.moment.title)}</p>
       <Heading>{t(questions[i])}</Heading>
-      <textarea id="reflection" aria-label={t(questions[i])} value={text} onChange={(e) => setText(e.target.value)} placeholder={t(ui.moment.placeholder)} rows={3} maxLength={4000} dir="auto" />
+      <textarea id="reflection" aria-label={t(questions[i])} value={text} onChange={(e) => setText(e.target.value)} placeholder={t(ui.moment.placeholder)} rows={3} maxLength={4000} dir={typed(text)} />
       <div className="row">
         <Button onClick={() => advance(true)} disabled={!text.trim()}>{t(ui.moment.keep)}</Button>
         <Button kind="quiet" onClick={() => advance(false)}>{t(ui.moment.pass)}</Button>

@@ -8,7 +8,7 @@ import type { ExperimentBody } from "@/engine/journey";
 import { newSeed, rng, shuffle } from "@/engine/rng";
 import { useGame } from "./context";
 import { store } from "./store";
-import { Button, Choices, Heading, Moment, Tell, Why } from "./ui";
+import { Button, Choices, Heading, Moment, Tell, typed, Why } from "./ui";
 
 type StageProps = { onDone: () => void };
 const today = () => {
@@ -460,7 +460,7 @@ export function Archive({ onDone }: StageProps) {
             return <button key={b.id} type="button" aria-pressed={on} disabled={!on && total >= 5} onClick={() => setPicked(on ? picked.filter((x) => x !== b.id) : [...picked, b.id])}>{t(b.text)}</button>;
           })}
         </div>
-        <label className="own">{t(c.own)}<input id="own-belief" value={own} maxLength={160} dir="auto" placeholder={t(c.ownPlaceholder)} disabled={!own && total >= 5} onChange={(e) => setOwn(e.target.value)} /></label>
+        <label className="own">{t(c.own)}<input id="own-belief" value={own} maxLength={160} dir={typed(own)} placeholder={t(c.ownPlaceholder)} disabled={!own && total >= 5} onChange={(e) => setOwn(e.target.value)} /></label>
         <p className="soft">{f(c.count, { n: total })}. {t(c.private)}</p>
         <div className="row">
           <Button disabled={total < 3} onClick={() => { setAnswers([...picked.map((id) => ({ id })), ...(own.trim() ? [{ id: "own", text: own.trim() }] : [])]); setStep("open"); }}>{t(c.open)}</Button>
@@ -602,9 +602,9 @@ export function Vow({ onDone }: StageProps) {
         onPick={(v) => { const x = c.templates.find((y) => y.id === v)!; setId(v); setCue(t(x.cue)); setAct(t(x.act)); }} />
       {id ? (
         <div className="vow">
-          <label>{t(c.ifLabel)}<input id="cue" value={cueText} maxLength={160} dir="auto" onChange={(e) => setCue(e.target.value)} /></label>
-          <label>{t(c.thenLabel)}<input id="act" value={act} maxLength={160} dir="auto" onChange={(e) => setAct(e.target.value)} /></label>
-          <label>{t(c.predict)}<textarea id="predict" rows={2} value={predict} maxLength={600} dir="auto" onChange={(e) => setPredict(e.target.value)} /></label>
+          <label>{t(c.ifLabel)}<input id="cue" value={cueText} maxLength={160} dir={typed(cueText)} onChange={(e) => setCue(e.target.value)} /></label>
+          <label>{t(c.thenLabel)}<input id="act" value={act} maxLength={160} dir={typed(act)} onChange={(e) => setAct(e.target.value)} /></label>
+          <label>{t(c.predict)}<textarea id="predict" rows={2} value={predict} maxLength={600} dir={typed(predict)} onChange={(e) => setPredict(e.target.value)} /></label>
           <p className="soft">{t(c.journal)}</p>
         </div>
       ) : null}

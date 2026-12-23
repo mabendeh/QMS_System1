@@ -20,7 +20,12 @@ export const remote: Remote = {
     if (progress.updatedAt && JSON.stringify(progress) !== JSON.stringify(theirs))
       check(await db.from("journeys").upsert({ user_id: userId, progress, updated_at: progress.updatedAt }));
 
-    if (!progress.backup.on) return { ...local, progress };
+    if (!progress.backup.on) {
+      // Someone who switched backup off keeps it off: this also clears a copy that another device,
+      // or a request already on its way, wrote after the switch.
+      if (progress.backup.at) check(await db.from("entries").delete().eq("user_id", userId));
+      return { ...local, progress };
+    }
     const rows = await db.from("entries").select("id,kind,body,deleted,updated_at").eq("user_id", userId);
     check(rows);
     const far: Record<string, Entry> = {};
