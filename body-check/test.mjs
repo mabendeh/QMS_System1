@@ -45,3 +45,17 @@ test('camera pulse',()=>{
   let f=0;for(let i=0;i<60;i++)if(B.pulse(...cam(70,0)).rate)f++;assert.ok(f<=1,`${f} false pulses of 60`);
   assert.ok(B.covered(150,30,20)&&!B.covered(120,110,100)&&!B.covered(5,1,1));
 });
+// Realistic trouble: light drift, a second wave in each beat, and messy sensor timing. No reading is fine; a wrong one is not.
+const timing={even:(n,f)=>Array.from({length:n},(_,i)=>i/f),paired:(n,f)=>Array.from({length:n},(_,i)=>i%2?(i-.98)/f:i/f),
+  gaps:(n,f)=>Array.from({length:n},(_,i)=>i/f).filter(t=>t%5>.27),double:(n,f)=>Array.from({length:n},(_,i)=>i&&i%37===0?(i-1)/f+.0002:i/f)};
+test('camera pulse is not halved, doubled or upset by messy timing',()=>{
+  let bad=[],ok=0,all=0;
+  for(const hr of [50,72,100,140,170])for(const k in timing)for(let n=0;n<4;n++){
+    const beats=[];for(let q=0;q<26;q+=60/hr*(1+.03*gauss()))beats.push(q);
+    const t=timing[k](700,30),r=B.pulse(t,[t.map(x=>{let v=180+3*Math.sin(x/3)+.3*gauss();for(const u of beats){const d=x-u;if(d>0&&d<1.5)v-=.8*(Math.exp(-(((d-.15)/.08)**2))+.5*Math.exp(-(((d-.42)/.09)**2)))}return v})]).rate;
+    all++;if(r!=null)Math.abs(r-hr)<=5?ok++:bad.push([hr,k,Math.round(r)]);
+  }
+  assert.ok(bad.length<=1,JSON.stringify(bad));assert.ok(ok>all*.6,`${ok} of ${all}`);
+});
+test('slow breathing at 6 a minute, the pace the page suggests',()=>{for(const br of [5,6,7])assert.ok(Math.abs(B.chest(...chest(br,60)).breath-br)<1.2)});
+test('hand tremor with messy timing',()=>{for(const k in timing){const t=timing[k](900,60),h=B.hand(t,[t.map(x=>9.8+.1*Math.sin(2*Math.PI*9*x))]);assert.ok(Math.abs(h-70.7)<6,`${k} ${h}`)}});

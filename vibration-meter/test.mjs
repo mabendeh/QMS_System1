@@ -47,3 +47,9 @@ test('CSV formats',()=>{
   assert.throws(()=>DSP.parseCSV(x.join('\n')),/sample rate/);
   assert.throws(()=>DSP.parseCSV('a,b\n1,2'),/fewer than 32/);
 });
+test('gaps and paired timestamps keep the amplitude right',()=>{
+  for(const n of [480,4000])for(const make of [i=>i%2?(i-.98)/60:i/60,i=>i/60+Math.floor(i/284)*.27]){
+    const t=Array.from({length:n},(_,i)=>make(i)),s=DSP.resample(t,[t.map(v=>.5*Math.sin(2*Math.PI*9*v))]),r=DSP.analyze(s.cols[0],s.fs,5,0,s.t);
+    near(r.peaks[0].f,9,.05);near(r.acc,.3536,.03);
+  }
+});
