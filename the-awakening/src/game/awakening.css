@@ -209,7 +209,7 @@ input[type="range"]::-moz-range-thumb { inline-size: 1.7rem; block-size: 1.7rem;
 .sheet h2.belief { font-size: clamp(1.7rem, 3vw, 2.4rem); color: var(--rose); }
 label.own, .vow label, .auth label { display: grid; gap: 0.35rem; color: var(--mist); font-size: 0.9375rem; }
 .vow { display: grid; gap: 1rem; margin-block-start: 1.5rem; }
-input:is([type="text"], [type="email"], [type="password"], [type="search"], [type="url"], [type="date"], :not([type])), textarea, select { inline-size: 100%; font-size: 1.0625rem; color: var(--ink); background: rgb(5 11 14 / 0.6); border: 1px solid var(--line); border-radius: 0.65rem; padding: 0.7rem 0.95rem; }
+input:is([type="text"], [type="number"], [type="email"], [type="password"], [type="search"], [type="url"], [type="date"], :not([type])), textarea, select { inline-size: 100%; font-size: 1.0625rem; color: var(--ink); background: rgb(5 11 14 / 0.6); border: 1px solid var(--line); border-radius: 0.65rem; padding: 0.7rem 0.95rem; }
 textarea { resize: vertical; line-height: 1.55; }
 ::placeholder { color: #8aa0a9; opacity: 1; }
 .moment h2 { font-size: clamp(1.8rem, 3.4vw, 2.9rem); font-weight: 300; margin-block: 0.5rem 1.6rem; }
@@ -248,7 +248,7 @@ summary:hover { color: var(--ink); }
 .days b { font-weight: 500; min-inline-size: 4.2rem; }
 .days time { color: var(--mist); font-size: 0.9375rem; min-inline-size: 7rem; }
 .days .choices { margin: 0; }
-.days .future { opacity: 0.5; }
+.days .future, .days .future time { color: #8b9ea6; }
 .entry { padding-block: 1.1rem; border-block-start: 1px solid var(--line); }
 .entry h3 { font-size: 1.15rem; color: var(--mist); }
 .entry p { font: 400 1.3rem/1.5 var(--display); white-space: pre-wrap; overflow-wrap: anywhere; margin-block: 0.35rem; }

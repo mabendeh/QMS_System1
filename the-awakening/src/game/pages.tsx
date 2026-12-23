@@ -41,7 +41,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
 export function Opening() {
   const { t, ui, platform, journey, setSound } = useGame();
-  const onReady = useCallback((c: City) => { c.goto("opening", true); c.setOffset(0, 0.2); }, []);
+  const onReady = useCallback((c: City) => { c.goto("opening", true); c.setOffset(0, 0.15); }, []);
   return (
     <div className="opening">
       <CityView onReady={onReady} />

@@ -2,7 +2,8 @@
  * Plays World 1 from the first screen to the last, as four different people would, and
  * checks accessibility, layout and errors at every step. These runs use the still city that
  * devices without 3D get, because drawing in software starves the timed experiments; a fifth
- * visitor checks the 3D city itself. GL=1 plays everything in 3D, on a machine with a GPU.
+ * visitor checks the 3D city itself. GL=1 plays everything in 3D, on a machine with a GPU;
+ * MOTION=1 keeps the interface animations, which every click then waits for.
  *   BASE=http://localhost:3000 npm run test:e2e        (the app must be running)
  *   SHOTS=dir ONLY=en-desktop,ar-phone npm run test:e2e
  */
@@ -25,9 +26,9 @@ const people = [
   { id: "en-desktop", l: "en", size: [1280, 800], slips: 4, notice: false },
   { id: "ar-desktop", l: "ar", size: [1440, 900], slips: 0, notice: true },
   { id: "ar-phone", l: "ar", size: [390, 844], touch: true, slips: 5, notice: false },
-  { id: "en-phone-plain", l: "en", size: [360, 640], touch: true, calm: true, slips: 0, notice: false, skipCrossing: true },
+  { id: "en-phone-plain", l: "en", size: [360, 640], touch: true, slips: 0, notice: false, skipCrossing: true },
   { id: "city-3d", l: "ar", size: [1280, 720], city: true },
-].map((p) => ({ ...p, nogl: !p.city && !process.env.GL })).filter((p) => !process.env.ONLY || process.env.ONLY.split(",").includes(p.id));
+].map((p) => ({ ...p, nogl: !p.city && !process.env.GL, calm: !p.city && !process.env.MOTION })).filter((p) => !process.env.ONLY || process.env.ONLY.split(",").includes(p.id));
 
 async function play(browser, who) {
   const problems = new Set();
